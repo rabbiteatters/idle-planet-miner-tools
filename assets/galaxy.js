@@ -47,10 +47,16 @@
     if(!p.researched)p.recipeOwned=0;
     if(!Number.isFinite(Number(p.slots))||Number(p.slots)<0)p.slots=0;
   }
-  production.lines??=[];
+  // Migrate older saves where one line could represent several slots.
+  const savedLines=Array.isArray(production.lines)?production.lines:[];
+  production.lines=[];
   for(const type of ['smelter','crafter']){
-    const assigned=production.lines.filter(line=>line.type===type).reduce((n,line)=>n+Number(line.slots||0),0);
-    for(let n=assigned;n<Number(production[type].slots);n++)production.lines.push({type,recipe:null,slots:1});
+    const target=Math.max(0,Math.min(10,Math.floor(Number(production[type].slots)||0)));
+    production[type].slots=target;
+    const individual=savedLines.filter(line=>line.type===type).flatMap(line=>
+      Array.from({length:Math.max(1,Math.min(10,Math.floor(Number(line.slots)||1)))},()=>({type,recipe:line.recipe??null,slots:1})));
+    production.lines.push(...individual.slice(0,target));
+    for(let i=individual.length;i<target;i++)production.lines.push({type,recipe:null,slots:1});
   }
   production.preferredVendor??=false;$('preferredVendor').checked=Boolean(production.preferredVendor);
   const hasRecipe=(type,index)=>Number(index)<Number(production[type].recipeOwned);
@@ -64,7 +70,7 @@
   function renderLines(){
     for(const type of ['smelter','crafter']){
       const owned=Math.max(0,Math.min(productionRecipes[type].length,Number(production[type].recipeOwned)||0));
-      $('activeLines_'+type).innerHTML=production.lines.map((line,i)=>line.type===type?`<div class="lineRow"><select aria-label="Running ${type} recipe" data-line="${i}" data-line-field="recipe"><option value="" ${line.recipe===null||line.recipe===''?'selected':''}>Select unlocked recipe</option>${productionRecipes[type].slice(0,owned).map((r,j)=>`<option value="${j}" ${Number(line.recipe)===j&&line.recipe!==null&&line.recipe!==''?'selected':''}>${r[0]}</option>`).join('')}</select><input aria-label="Slots running ${type} recipe" type="number" inputmode="numeric" min="1" max="10" step="1" data-line="${i}" data-line-field="slots" value="${line.slots}"><button type="button" class="reset" data-remove-line="${i}" aria-label="Remove ${type} line">Remove</button></div>`:'').join('');
+      $('activeLines_'+type).innerHTML=production.lines.map((line,i)=>line.type===type?`<div class="lineRow"><span class="slotLabel">Slot ${production.lines.slice(0,i+1).filter(item=>item.type===type).length}</span><select aria-label="Recipe for ${type} slot" data-line="${i}" data-line-field="recipe"><option value="" ${line.recipe===null||line.recipe===''?'selected':''}>Select unlocked recipe</option>${productionRecipes[type].slice(0,owned).map((r,j)=>`<option value="${j}" ${Number(line.recipe)===j&&line.recipe!==null&&line.recipe!==''?'selected':''}>${r[0]}</option>`).join('')}</select><button type="button" class="reset" data-remove-line="${i}" aria-label="Remove ${type} slot">Remove slot</button></div>`:'').join('');
     }
   }
   function materialSummary(ores,plan=[]){
@@ -111,13 +117,13 @@
     p.researched=true;p.slots=Math.max(0,Number(p.slots)||0)+1;p.price='';production.lines.push({type,recipe:null,slots:1});
     renderProduction();document.querySelector('.production')?.setAttribute('open','');recalc();
   }
-  function removeOwnedSlot(type){
+  function removeOwnedSlot(type,chosenIndex){
     const p=production[type];if(Number(p.slots)<1)return;
     p.slots=Number(p.slots)-1;
     const index=production.lines.findLastIndex(line=>line.type===type&&(line.recipe===null||line.recipe===''));
     const fallback=production.lines.findLastIndex(line=>line.type===type);
-    const i=index>=0?index:fallback;
-    if(i>=0){if(Number(production.lines[i].slots)>1)production.lines[i].slots=Number(production.lines[i].slots)-1;else production.lines.splice(i,1)}
+    const i=Number.isInteger(chosenIndex)&&production.lines[chosenIndex]?.type===type?chosenIndex:index>=0?index:fallback;
+    if(i>=0)production.lines.splice(i,1);
     if(p.slots===0&&Number(p.recipeOwned)===0&&(type==='crafter'||!production.crafter.researched)){p.researched=false;p.quickAutoResearch=false}
     p.price='';lastAction='Removed one '+type+' slot. Production recommendations have been recalculated.';
     renderProduction();recalc();
@@ -142,7 +148,6 @@
           ${locked.length?`<div class="lockedRecipes">${locked.map((r,i)=>`<div>${r[0]} · ${compact(recipeUnlockCosts[type][nextIndex+i])}${i===0?` <button type="button" class="upgradeAction" data-unlock-recipe="${type}">Unlock recipe</button>`:''}</div>`).join('')}</div><small id="recipePriceInfo_${type}"></small><span id="recipeCost_${type}" hidden></span>`:'All listed recipes unlocked'}
         </details>
         <details class="productionSettings" data-settings-type="${type}" ${p.settingsOpen?'open':''}><summary>Settings and price overrides</summary>${p.researched?'':`<div class="ingredients">${stock}</div>`}
-          <label class="field"><span>Slots owned</span><input type="number" min="0" max="10" data-production="${type}" data-field="slots" value="${p.slots}"></label>
           <label class="field"><span>Next slot price override</span><input type="text" data-production="${type}" data-field="price" value="${p.price??''}" placeholder="In-game price"></label>
           <label class="field"><span>Highest recipe unlocked</span><select data-production="${type}" data-field="recipeOwned"><option value="0">None</option>${productionRecipes[type].map((r,i)=>`<option value="${i+1}" ${nextIndex===i+1?'selected':''}>${r[0]}</option>`).join('')}</select></label>
           <label class="field"><span>Next recipe price override</span><input type="text" data-production="${type}" data-field="recipePrice" value="${p.recipePrice??''}" placeholder="In-game price"></label>
@@ -404,8 +409,8 @@
   $('productionGrid').addEventListener('change',e=>{const input=e.target;if(input instanceof HTMLInputElement&&input.type==='checkbox')recalc()});
   $('productionGrid').addEventListener('toggle',e=>{const detail=e.target;if(detail instanceof HTMLDetailsElement&&detail.dataset.settingsType)production[detail.dataset.settingsType].settingsOpen=detail.open},true);
   $('preferredVendor').addEventListener('change',e=>{production.preferredVendor=e.target.checked;renderProduction();recalc()});
-  $('productionGrid').addEventListener('input',e=>{const input=e.target;if(!(input instanceof HTMLElement)||input.dataset.line===undefined)return;const line=production.lines[Number(input.dataset.line)];if(!line)return;line[input.dataset.lineField]=input.dataset.lineField==='recipe'?(input.value===''?null:Number(input.value)):input.value;recalc()});
-  $('productionGrid').addEventListener('click',e=>{const button=e.target instanceof Element?e.target.closest('button[data-add-line],button[data-remove-line],button[data-add-slot]'):null;if(!button)return;if(button.dataset.addSlot){addOwnedSlot(button.dataset.addSlot);return}if(button.dataset.addLine)production.lines.push({type:button.dataset.addLine,recipe:null,slots:1});else production.lines.splice(Number(button.dataset.removeLine),1);renderLines();recalc()});
+  $('productionGrid').addEventListener('input',e=>{const input=e.target;if(!(input instanceof HTMLElement)||input.dataset.line===undefined)return;const line=production.lines[Number(input.dataset.line)];if(!line)return;if(input.dataset.lineField!=='recipe')return;line.recipe=input.value===''?null:Number(input.value);recalc()});
+  $('productionGrid').addEventListener('click',e=>{const button=e.target instanceof Element?e.target.closest('button[data-add-line],button[data-remove-line],button[data-add-slot]'):null;if(!button)return;if(button.dataset.addSlot){addOwnedSlot(button.dataset.addSlot);return}if(button.dataset.addLine){addOwnedSlot(button.dataset.addLine);return}if(button.dataset.removeLine!==undefined){const i=Number(button.dataset.removeLine),line=production.lines[i];if(line)removeOwnedSlot(line.type,i)}});
   $('swapSides').addEventListener('click',()=>{layoutSide=layoutSide==='left'?'right':'left';renderLayout();save()});
   document.addEventListener('wheel',e=>{const input=e.target;if(input instanceof HTMLInputElement&&input.type==='number'&&document.activeElement===input)input.blur()},{passive:true});
   $('fillOnes').addEventListener('click',()=>{for(let i=0;i<Number(owned.value);i++){data[i]??={};for(const k of ['m','s','c'])if(data[i][k]===undefined||data[i][k]==='')data[i][k]='1'}rows()});

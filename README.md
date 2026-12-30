@@ -21,3 +21,7 @@ This script also works if an older cached index.html lacks the number-format sel
 ## Cards and selling a galaxy
 
 Galaxy settings, Smelter & crafter, Best N purchases, and planet levels are separate dashboard cards. The production material bar stays at the top and can expand for details. Sell Galaxy confirms before resetting this run to Balor level 1, no telescope research, no cash, and no smelter/crafter slots, recipes, or lines. It keeps number display and global bonus multipliers. Cancelling preserves the current run.
+
+## One line per slot
+
+Every owned smelter or crafter slot has one production line. Removing a line also removes that purchased slot, and the slot count updates immediately. Older saved lines with a quantity greater than one are split into individual lines when loaded. Use Unlock new slot or the quick Add button to add a new blank line.

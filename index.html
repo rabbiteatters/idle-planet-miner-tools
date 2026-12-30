@@ -42,6 +42,11 @@ main>.productionOverview{width:100%;margin:0 0 8px}main>.top{margin:0 0 8px}
 #materialPanel:not([open]) .materialLock{float:none;order:2}
 @media(max-width:1100px){.topCards{grid-template-columns:1fr}}
 @media(max-width:650px){.settingsCard>.fields{grid-template-columns:1fr}}
+/* One production line corresponds to one purchased slot. */
+.cardLines .lineRow,.productionCard .lineRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px}
+.cardLines .lineRow .slotLabel{color:#b9d7e0;font-size:13px;white-space:nowrap}
+.cardLines .lineRow select{min-width:0}
+@media(max-width:650px){.cardLines .lineRow,.productionCard .lineRow{grid-template-columns:auto minmax(0,1fr) auto}}
 </style>
 <script>document.addEventListener('error',function(e){const img=e.target;if(img.tagName==='IMG' && img.classList.contains('planetThumb') && !img.dataset.fallback){img.dataset.fallback='1';img.classList.add('fallback');img.src='./assets/planet-placeholder.svg';}},true);</script></head>
 <body><main>
@@ -113,4 +118,4 @@ main>.productionOverview{width:100%;margin:0 0 8px}main>.top{margin:0 0 8px}
   $('numberFormat')?.addEventListener('change',render);
   render();
 })();
-</script><script defer="" src="./assets/galaxy.js?v=cards8"></script></body></html>
+</script><script defer="" src="./assets/galaxy.js?v=slots9"></script></body></html>
