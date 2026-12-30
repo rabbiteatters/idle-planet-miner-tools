@@ -1,6 +1,6 @@
-# Planet Balance — Idle Planet Miner calculator v1.5.2
+# Planet Balance — Idle Planet Miner calculator v1.5.3
 
-App version: **1.5.2**. Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
+App version: **1.5.3**. Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
 
 ## Production
 
@@ -8,7 +8,7 @@ The floating material list starts collapsed and closes after focus leaves it. It
 
 The Smelter and Crafter cards each have an **Unlock next slot** button with its known price, and an **Unlock next recipe** button with the recipe name and price. Unlocking the first machine grants its first recipe. Each unlocked slot adds one blank production line; select from unlocked recipes on that line. The small × on a line asks for confirmation, then removes that line and its slot. Later slot prices without reliable data show **enter price** until you provide an in-game price in that card's settings. Preferred Vendor changes estimated slot prices.
 
-Best N accepts a custom 1–50 step count and can include slots and recipes and can suggest assigning a recipe to a line. Best N estimates spare ore from your unlocked planet levels, subtracts ingredients used by active production lines, and compares the new product sale value with the sale value of its inputs. You can enter measured spare ingredient rates in production settings to override those rate estimates. First smelter or crafter research includes its first recipe; research materials are valued at their estimated sale price for ranking. Game prices and recommendations are estimates; check the displayed price in your game when it differs.
+Best N accepts a custom 1–50 step count and can include slots and recipes and can suggest assigning a recipe to a line. Best N estimates spare ore from your unlocked planet levels, subtracts ingredients used by active production lines, and compares the new product sale value with the sale value of its inputs. You can enter measured spare ingredient rates in production settings to override those rate estimates. Blank production lines are available for a recipe unlock without buying another slot. Forecasts use the correct line number within each machine and count a new slot’s income once, after selecting its recommended recipe. First smelter or crafter research includes its first recipe; research materials are valued at their estimated sale price for ranking. Game prices and recommendations are estimates; check the displayed price in your game when it differs.
 
 ## Other controls
 
