@@ -40,7 +40,7 @@
   const level=(kind,n)=>{let x=n-1;return kind==='m'?.25+.1*x+.017*x*x:kind==='s'?1+.2*x+x*x/75:Math.round(5+2*x+.1*x*x)};
   const parseCash=s=>{const m=String(s).trim().replaceAll(',','').match(/^(\d+(?:\.\d+)?(?:e[+-]?\d+)?)([kmbtq]?)$/i);if(!m)return NaN;return Number(m[1])*({k:1e3,m:1e6,b:1e9,t:1e12,q:1e15}[m[2].toLowerCase()]||1)};
   const purchaseKey=x=>x.k==='assign'?'assign:'+x.type+':'+x.line+':'+x.index:x.k==='telescope'?`telescope:${x.research}`:x.k==='project'?`project:${x.type}`:x.k==='slot'?`slot:${x.type}:${x.slots}`:x.k==='recipe'?`recipe:${x.type}:${x.index}`:x.k==='unlock'?`${x.i}:unlock:1`:`${x.i}:${x.k}:${x.level}:${x.quantity}`;
-  let actionable=new Map(),lastAction='';
+  let actionable=new Map(),lastAction='',combinedSnapshot=null;
   const production=state.production&&typeof state.production==='object'?state.production:{};
   for(const type of ['smelter','crafter']){
     production[type]??={researched:false,slots:0,recipe:0,price:'',speed:'1',value:'1',unlocked:false,supply:{},stock:{}};
@@ -104,15 +104,18 @@
     const saleValues=new Map(Object.values(productionRecipes).flat().map(r=>[r[0],r[1]]));
     Object.entries(oreNamesByCode).forEach(([code,name])=>saleValues.set(name,prices[code]));
     const outputMultiplier=name=>{for(const type of ['smelter','crafter'])if(productionRecipes[type].some(r=>r[0]===name))return positive(num(production[type].value))?num(production[type].value):1;return 1};
-    const entries=Object.entries(rates).filter(([,rate])=>positive(rate)).sort((a,b)=>b[1]-a[1]);
+    const unlockedNames=new Set();
+    for(const entry of mix.slice(0,Number(owned.value)))for(const part of entry.split(' '))unlockedNames.add(oreNamesByCode[part.match(/^[A-Za-z]+/)[0]]);
+    for(const type of ['smelter','crafter'])if(production[type].researched)productionRecipes[type].slice(0,Number(production[type].recipeOwned)).forEach(recipe=>unlockedNames.add(recipe[0]));
+    const entries=[...unlockedNames].map(name=>[name,rates[name]||0]).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
     const items=entries.map(([name,rate])=>{
       const used=demand[name]||0,excess=Math.max(0,rate-used);
       const steps=locks.get(name)||[],sell=steps.length===0&&used===0,sale=(saleValues.get(name)||0)*outputMultiplier(name);
       const advice=sell?'Auto-sell 100%':used>0&&excess>0?`Keep for recipes · up to ${compact(excess)}/s surplus`:'Keep for planned purchases or active recipes';
-      const status=sell?'Auto-sell':steps.length?`Keep · step ${steps.join(', ')}`:'Keep';
+      const status=sell?positive(rate)?'Auto-sell':'Auto-sell when produced':steps.length?`Keep · step ${steps.join(', ')}`:'Keep';
       const lock=steps.length?`<span class="materialLock" title="Reserved for purchase steps ${steps.join(', ')}">🔒 ${steps.join(',')}</span>`:'';
       const css=`materialItem ${sell?'sell':steps.length?'locked':''}`;
-      return {compact:`<span class="${css}"><b>${name}</b><small class="materialCompact">${status}</small>${lock}</span>`,detail:`<div class="${css}">${lock}<b>${name}</b><small class="materialDetail">Sale price ${compact(sale)} each · ${compact(rate)}/s · est. ${compact(rate*sale)}/s</small><small class="materialDetail">${advice}</small></div>`};
+      return {compact:`<span class="${css}"><b>${name}</b><small class="materialCompact">${status}</small>${lock}</span>`,detail:`<div class="${css}">${lock}<b>${name}</b><small class="materialDetail">Sale price ${compact(sale)} each · ${compact(rate)}/s · est. ${compact(rate*sale)}/s</small><small class="materialDetail">${positive(rate)?advice:'Not producing · '+advice}</small></div>`};
     });
     const empty='<p class="tiny">Enter planet levels or add an active production line to see materials here.</p>';
     $('materialSummary').innerHTML=items.length?items.map(item=>item.compact).join(''):empty;
@@ -128,7 +131,7 @@
     production.lines.push({type,recipe:null,slots:1});
     if(budgetText&&positive(price))$('budget').value=String(Math.max(0,budget-price));
     lastAction=first?'Recorded '+type+' research and its first slot.':'Recorded '+type+' slot '+p.slots+(positive(price)?' for '+compact(price):' (price not entered)')+'.';
-    renderProduction();document.querySelector('.production')?.setAttribute('open','');recalc();
+    renderProduction();document.querySelector('.production')?.setAttribute('open','');if(combinedSnapshot)finishPurchase();else recalc();
   }
   function removeOwnedSlot(type,chosenIndex){
     const p=production[type];if(Number(p.slots)<1)return;
@@ -323,13 +326,14 @@
     else if(x.k==='unlock'){model.planets[x.i]={m:'1',s:'1',c:'1'};model.count++}
     else{const p=model.planets[x.i],old=num(p[x.k]),key='actual'+x.k.toUpperCase(),displayed=num(p[key]);if(positive(displayed))p[key]=String(displayed*level(x.k,x.level)/level(x.k,old));p[x.k]=String(x.level)}
   }
-  function rows(){
+  function rows(refresh=true){
     const count=Number(owned.value);
     $('planetRows').innerHTML=names.slice(0,count).map((name,i)=>{const v=data[i]||{};const field=(key,label)=>`<label class="field"><span>${label}</span><input data-planet="${i}" data-key="${key}" type="number" inputmode="decimal" min="${'msc'.includes(key)?1:0.000001}" step="any" value="${v[key]??''}" placeholder="${'msc'.includes(key)?'Level':'Optional'}"></label>`;
       return `<article class="planetRow"><div class="planetHead"><div class="planetLabel"><img class="planetThumb" src="${(i+1)<=5?"./assets/"+(i+1)+".png":"./assets/planet-placeholder.svg"}" alt="" loading="lazy"><strong>${i+1} · ${name}</strong></div><small id="gain_${i}">Enter levels</small></div><div class="levelInputs">${field('m','Mining level')}${field('s','Speed level')}${field('c','Cargo level')}</div><div id="state_${i}" class="rowStatus"></div><details><summary>Displayed stats / bonuses</summary><div class="overrides">${field('actualM','Mine / sec')}${field('actualS','Ship speed')}${field('actualC','Cargo')}</div><div class="extraOverrides">${field('value','Ore value ×')}${field('distance','Distance estimate')}</div></details></article>`}).join('');
-    save();recalc();
+    save();if(refresh)recalc();
   }
   function recalc(){
+    combinedSnapshot=null;
     $('productionCounts').textContent=['smelter','crafter'].map(t=>`${production[t].researched?production[t].slots:0} ${t}${Number(production[t].slots)===1?'':'s'}`).join(' · ');
     $('bestHeading').textContent=`Best ${stepsCount()} purchases`;
     actionable=new Map();$('actionNotice').textContent=lastAction;
@@ -440,10 +444,10 @@
       const outcome=x.pathAlreadyCounted?'Completes the recipe path above; income was counted there':`+${compact(x.valueGain)} ${productionPick?'net ':''}base value/s${j>0?' projected after earlier steps':''}${x.k==='telescope'?' after buying planet (stock not checked)':x.k==='recipe'?' once producing':''}`;
       const scoreLabel=x.pathAlreadyCounted?'Recipe and slot scored together above':x.k==='assign'?'No purchase · recipe change':`${compact(x.score)} value/s per $${x.k==='recipe'&&x.needsSlot?' for both purchases':''}`;
       const direction=x.k==='recipe'&&!x.needsSlot&&x.line>=0?`Unlock, then select on ${x.type} line ${lineNumber(model.production.lines,x.type,x.line)}`:x.k==='project'?`Select ${x.name} on ${x.type} line 1 after research`:x.k==='slot'?`One slot · select ${x.name} on ${x.type} line ${x.slots+1}`:x.k==='telescope'?'Verify research materials in game':x.k==='recipe'&&x.needsSlot?'First buy the recipe; the slot follows':x.k==='unlock'?'One planet':x.k==='assign'?'Change line recipe':`×${x.quantity} levels`;
-      return `<div class="pick planPick ${j===0?'best':'futureStep'}" style="${style}"><div class="rankItem">${productionPick?'<span class="planetThumb" style="display:grid;place-items:center;font-size:24px" aria-hidden="true">⚙</span>':`<img class="planetThumb" src="${(x.i+1)<=5?"./assets/"+(x.i+1)+".png":"./assets/planet-placeholder.svg"}" alt="" loading="lazy">`}<div class="rankBody"><strong>${j+1}. ${title}</strong><small>${price} · ${outcome}</small><div class="badges"><span>${scoreLabel}</span>${x.k==='unlock'?'<span>New planet</span>':''}${x.k==='recipe'?'<span>Recipe path</span>':''}${x.k==='slot'?'<span>Production slot</span>':''}</div></div></div><div class="rankActions"><span class="tiny">${direction}</span><button type="button" class="upgradeAction" data-purchase="${purchaseKey(x)}" ${direct?'':'disabled title="Requires earlier purchases or more cash"'}>${x.k==='telescope'||x.k==='project'?'Mark researched':x.k==='recipe'?'Record recipe unlock':x.k==='slot'?'Unlock slot':x.k==='assign'?'Select recipe':x.k==='unlock'?'Mark unlocked':`Upgrade ×${x.quantity}`}</button>${direct?'':'<small>Requires earlier purchases</small>'}</div></div>`;
+      return `<div class="pick planPick ${j===0?'best':'futureStep'}" style="${style}"><div class="rankItem">${productionPick?'<span class="planetThumb" style="display:grid;place-items:center;font-size:24px" aria-hidden="true">⚙</span>':`<img class="planetThumb" src="${(x.i+1)<=5?"./assets/"+(x.i+1)+".png":"./assets/planet-placeholder.svg"}" alt="" loading="lazy">`}<div class="rankBody"><strong>${combined?'':`${j+1}. `}${title}</strong><small>${price} · ${outcome}</small><div class="badges"><span>${scoreLabel}</span>${x.k==='unlock'?'<span>New planet</span>':''}${x.k==='recipe'?'<span>Recipe path</span>':''}${x.k==='slot'?'<span>Production slot</span>':''}</div></div></div><div class="rankActions"><span class="tiny">${direction}</span><button type="button" class="upgradeAction" data-purchase="${purchaseKey(x)}" ${direct?'':'disabled title="Requires earlier purchases or more cash"'}>${x.k==='telescope'||x.k==='project'?'Mark researched':x.k==='recipe'?'Record recipe unlock':x.k==='slot'?'Unlock slot':x.k==='assign'?'Select recipe':x.k==='unlock'?'Mark unlocked':`Upgrade ×${x.quantity}`}</button>${direct?'':'<small>Requires earlier purchases</small>'}</div></div>`;
     };
     let priorPlanet=null,alternate=false;
-    const rendered=groups.map(group=>{
+    const rendered=groups.map((group,groupIndex)=>{
       const {x}=group[0],start=group[0].j;
       if(Number.isInteger(x.i)&&priorPlanet!==null&&x.i!==priorPlanet)alternate=!alternate;
       if(Number.isInteger(x.i))priorPlanet=x.i;
@@ -451,23 +455,84 @@
       if(!combined)return renderItem(x,start,style);
       const last=group.at(-1).x,totalCost=group.reduce((sum,item)=>sum+item.x.cost,0),totalGain=group.reduce((sum,item)=>sum+item.x.valueGain,0);
       const levels=['m','s','c'].includes(x.k)?`Level ${x.from} → ${last.level} (+${last.level-x.from}) · `:'';
-      const stepList=group.map(item=>item.j+1).join(', ');
       const groupTitle=['m','s','c'].includes(x.k)?`${x.i+1} · ${names[x.i]} — ${labels[x.k]} ×${group.length} upgrades`:x.k==='unlock'?`Unlock ${x.i+1} · ${names[x.i]}`:x.k==='telescope'?`Research Telescope ${x.research}`:x.k==='project'?`Research ${x.type}`:x.k==='assign'?`Select ${x.name} on ${x.type}`:x.k==='slot'?`Unlock ${x.type} slot`:x.k==='recipe'?`Unlock ${x.name} recipe`:'Planned step';
       const icon=Number.isInteger(x.i)?`<img class="planetThumb" src="${(x.i+1)<=5?"./assets/"+(x.i+1)+".png":"./assets/planet-placeholder.svg"}" alt="" loading="lazy">`:'<span class="planetThumb" aria-hidden="true">⚙</span>';
       const details=group.map(item=>renderItem(item.x,item.j,style)).join('');
-      return `<details class="combinedPick ${start===0?'best':'futureStep'}" style="${style}"><summary><div class="rankItem">${icon}<div class="rankBody"><strong>${groupTitle}</strong><small>Step${group.length===1?'':'s'} ${stepList} · ${levels}Cash ${compact(totalCost)} · +${compact(totalGain)} base value/s projected</small></div></div></summary><div class="combinedSteps">${details}</div></details>`;
+      const groupButton=['m','s','c'].includes(x.k)?`<button type="button" class="upgradeAction groupUpgrade" data-upgrade-group="${groupIndex}">Upgrade all · ${compact(totalCost)}</button>`:'';
+      return `<div class="combinedGroup" style="${style}"><details class="combinedPick ${start===0?'best':'futureStep'}"><summary><div class="rankItem">${icon}<div class="rankBody"><strong>${groupTitle}</strong><small>${levels}Cash ${compact(totalCost)} · +${compact(totalGain)} base value/s projected</small></div></div></summary><div class="combinedSteps">${details}</div></details>${groupButton}</div>`;
     }).join('');
     const cashCost=plan.reduce((sum,x)=>sum+x.cost,0);
     const researchValue=plan.reduce((sum,x)=>sum+(x.k==='telescope'?x.materialCost:x.k==='project'?x.pathCost:0),0);
-    const total=combined?`<div class="planTotal"><strong>Total for ${plan.length} planned step${plan.length===1?'':'s'}: ${compact(cashCost+researchValue)}</strong><small>Cash purchases ${compact(cashCost)}${researchValue?` · Research materials valued at ${compact(researchValue)} (estimated, not extra cash)`:''}</small></div>`:'';
+    const total=combined?`<div class="planTotal"><strong>Original plan total for ${plan.length} step${plan.length===1?'':'s'}: ${compact(cashCost+researchValue)}</strong><small>Cash purchases ${compact(cashCost)}${researchValue?` · Research materials valued at ${compact(researchValue)} (estimated, not extra cash)`:''} · Press Refresh plan for a new total</small></div>`:'';
     $('galaxyResults').innerHTML=header+total+rendered+(plan.length<stepsCount()?'<p class="tiny">Further steps need more cash, research, planet levels, or production details.</p>':'');
+    if(combined){combinedSnapshot={plan,groups};for(const x of plan)actionable.set(purchaseKey(x),x);updateCombinedControls()}
   }
   $('planetRows').addEventListener('input',e=>{const input=e.target;if(!input.matches('[data-planet][data-key]'))return;const i=Number(input.dataset.planet),key=input.dataset.key;data[i]??={};data[i][key]=input.value;recalc()});
+  const cashNow=()=>{const value=$('budget').value.trim();return value?parseCash(value):Infinity};
+  function canApply(x){
+    if(!x||x.cost>cashNow())return false;
+    if(['m','s','c'].includes(x.k))return x.i<Number(owned.value)&&Number(data[x.i]?.[x.k])===x.from;
+    if(x.k==='unlock')return Number(owned.value)===x.i&&x.i+1<=4+Number(telescope.value)*3;
+    if(x.k==='telescope')return Number(telescope.value)+1===x.research;
+    if(x.k==='assign')return production.lines[x.line]?.type===x.type&&Number(production[x.type].recipeOwned)>x.index&&production.lines[x.line].recipe!==x.index;
+    if(x.k==='recipe')return production[x.type].researched&&Number(production[x.type].recipeOwned)===x.index;
+    if(x.k==='slot')return Number(production[x.type].slots)===x.slots&&Number(production[x.type].recipeOwned)>x.index;
+    if(x.k==='project')return !production[x.type].researched&&productionRequirements[x.type].every(([name,need])=>parseCash(production[x.type].stock?.[name]||'')>=need);
+    return false;
+  }
+  function remainingGroup(group){
+    if(!group?.length||!['m','s','c'].includes(group[0].x.k))return null;
+    const pending=group.map(({x})=>x).filter(x=>Number(data[x.i]?.[x.k])<x.level);
+    if(!pending.length)return [];
+    let current=Number(data[pending[0].i]?.[pending[0].k]);
+    for(const x of pending){if(x.i>=Number(owned.value)||x.from!==current)return null;current=x.level}
+    return pending.reduce((sum,x)=>sum+x.cost,0)<=cashNow()?pending:null;
+  }
+  function updateCombinedControls(){
+    if(!combinedSnapshot)return;
+    $('actionNotice').textContent=lastAction;
+    for(const button of document.querySelectorAll('#galaxyResults [data-purchase]')){
+      const x=combinedSnapshot.plan.find(item=>purchaseKey(item)===button.dataset.purchase);
+      button.disabled=!canApply(x);
+      if(x&&!canApply(x)&&(['m','s','c'].includes(x.k)?Number(data[x.i]?.[x.k])>=x.level:x.k==='assign'&&production.lines[x.line]?.recipe===x.index))button.textContent='Recorded';
+    }
+    for(const button of document.querySelectorAll('#galaxyResults [data-upgrade-group]')){
+      const pending=remainingGroup(combinedSnapshot.groups[Number(button.dataset.upgradeGroup)]);
+      button.disabled=!pending?.length;
+      button.textContent=pending?.length?`Upgrade all · ${compact(pending.reduce((sum,x)=>sum+x.cost,0))}`:pending?'All recorded':'Upgrade all · prerequisites or cash needed';
+    }
+  }
+  function finishPurchase(){
+    if(combinedSnapshot){
+      rows(false);
+      const rawProduction={...production,lines:[]},global={m:num($('globalMine').value),s:num($('globalSpeed').value),c:num($('globalCargo').value)};
+      materialSummary(spareRates({planets:data,production:rawProduction,count:Number(owned.value),global}),combinedSnapshot.plan);
+      updateCombinedControls();
+    }
+    else rows();
+  }
+  function recordPlanetUpgrade(x){
+    if(!canApply(x)||!['m','s','c'].includes(x.k))return false;
+    const planet=data[x.i],oldLevel=num(planet[x.k]);
+    const overrideKey='actual'+x.k.toUpperCase(),displayed=num(planet[overrideKey]);
+    if(positive(displayed))planet[overrideKey]=String(Number((displayed*level(x.k,x.level)/level(x.k,oldLevel)).toPrecision(10)));
+    planet[x.k]=String(x.level);
+    if($('budget').value.trim())$('budget').value=String(Math.max(0,cashNow()-x.cost));
+    return true;
+  }
+  function upgradeGroup(index){
+    if(!combinedSnapshot)return;
+    const pending=remainingGroup(combinedSnapshot.groups[index]);if(!pending?.length)return;
+    for(const x of pending)if(!recordPlanetUpgrade(x))break;
+    lastAction=`Recorded ${pending.length} ${['m','s','c'].includes(pending[0].k)?{m:'mining',s:'ship speed',c:'cargo'}[pending[0].k]:'planet'} upgrade${pending.length===1?'':'s'} on ${names[pending[0].i]}. Refresh plan when ready.`;
+    finishPurchase();
+  }
   function confirmPurchase(key){
     const x=actionable.get(key);if(!x)return;
-    if(x.k==='assign'){if(!production.lines[x.line]||production.lines[x.line].type!==x.type)return;production.lines[x.line].recipe=x.index;lastAction='Selected '+x.name+' on '+x.type+' line '+lineNumber(production.lines,x.type,x.line)+'.';renderLines();recalc();return;}
+    if(combinedSnapshot&&!canApply(x))return;
+    if(x.k==='assign'){if(!production.lines[x.line]||production.lines[x.line].type!==x.type)return;production.lines[x.line].recipe=x.index;lastAction='Selected '+x.name+' on '+x.type+' line '+lineNumber(production.lines,x.type,x.line)+'.';renderLines();finishPurchase();return;}
     if(x.k==='telescope'){confirmResearch(x.research);return;}
-    if(x.k==='project'){const p=production[x.type];if(!p.researched)p.recipeOwned=1;p.researched=true;p.slots=Math.max(1,Number(p.slots));if(!production.lines.some(l=>l.type===x.type))production.lines.push({type:x.type,recipe:null,slots:1});renderProduction();recalc();return}
+    if(x.k==='project'){const p=production[x.type];if(!p.researched)p.recipeOwned=1;p.researched=true;p.slots=Math.max(1,Number(p.slots));if(!production.lines.some(l=>l.type===x.type))production.lines.push({type:x.type,recipe:null,slots:1});renderProduction();finishPurchase();return}
     if(x.k==='recipe'){confirmRecipe(x.type);return}
     const budgetText=$('budget').value.trim();
     if(x.k==='slot'){
@@ -475,29 +540,28 @@
     }else if(x.k==='unlock'){
       if(Number(owned.value)!==x.i||x.i+1>4+Number(telescope.value)*3)return;
       data[x.i]={m:'1',s:'1',c:'1'};owned.value=String(x.i+1);
-      lastAction=`Recorded ${names[x.i]} as unlocked at level 1. The next purchase is recalculated.`;
+      lastAction=`Recorded ${names[x.i]} as unlocked at level 1.`;
     }else{
-      const planet=data[x.i],oldLevel=num(planet?.[x.k]);if(oldLevel+x.quantity!==x.level)return;
-      const overrideKey='actual'+x.k.toUpperCase(),displayed=num(planet[overrideKey]);
-      if(positive(displayed))planet[overrideKey]=String(Number((displayed*level(x.k,x.level)/level(x.k,oldLevel)).toPrecision(10)));
-      planet[x.k]=String(x.level);
-      lastAction=`Recorded ${names[x.i]} ${({m:'Mining',s:'Ship Speed',c:'Cargo'})[x.k]} ${oldLevel} → ${x.level}. The next purchase is recalculated.`;
+      const oldLevel=num(data[x.i]?.[x.k]);
+      if(!recordPlanetUpgrade(x))return;
+      lastAction=`Recorded ${names[x.i]} ${({m:'Mining',s:'Ship Speed',c:'Cargo'})[x.k]} ${oldLevel} → ${x.level}.`;
     }
-    if(budgetText){const remaining=Math.max(0,parseCash(budgetText)-x.cost);$('budget').value=String(remaining);lastAction+=` Estimated remaining cash: ${compact(remaining)}.`}
-    if(x.k==='slot'){renderProduction();renderLines()}rows();
+    if(budgetText&&['slot','unlock'].includes(x.k))$('budget').value=String(Math.max(0,parseCash(budgetText)-x.cost));
+    if(budgetText)lastAction+=` Estimated remaining cash: ${compact(parseCash($('budget').value))}.`;
+    if(x.k==='slot'){renderProduction();renderLines()}finishPurchase();
   }
   function confirmResearch(value){
     const next=Number(value);if(next!==Number(telescope.value)+1)return;
-    telescope.value=String(next);lastAction=`Recorded Telescope ${next} as researched. The next planet is now visible in the planner.`;recalc();
+    telescope.value=String(next);lastAction=`Recorded Telescope ${next} as researched. The next planet is now visible in the planner.`;if(combinedSnapshot)finishPurchase();else recalc();
   }
   function confirmRecipe(type){
     const p=production[type],index=Number(p.recipeOwned),recipe=productionRecipes[type][index],cost=nextRecipePrice(type),budgetText=$('budget').value.trim(),budget=budgetText?parseCash(budgetText):Infinity;
     if(!p.researched||!recipe||!positive(cost)||cost>budget)return;
     p.recipeOwned=index+1;p.recipePrice='';lastAction=`Recorded ${recipe[0]} recipe unlock for ${compact(cost)}. The next recipe price is now shown.`;
     if(budgetText){$('budget').value=String(Math.max(0,budget-cost));lastAction+=` Estimated remaining cash: ${compact(parseCash($('budget').value))}.`}
-    renderProduction();renderLines();recalc();
+    renderProduction();renderLines();if(combinedSnapshot)finishPurchase();else recalc();
   }
-  document.querySelector('.galaxy').addEventListener('click',e=>{const button=e.target instanceof Element?e.target.closest('button[data-purchase],button[data-research],button[data-batch],button[data-project],button[data-slot],button[data-unlock-recipe]'):null;if(!button)return;if(button.dataset.purchase)confirmPurchase(button.dataset.purchase);else if(button.dataset.research)confirmResearch(button.dataset.research);else if(button.dataset.project){const type=button.dataset.project;if(type==='crafter'&&!production.smelter.researched)return;production[type].recipeOwned=1;production[type].researched=true;production[type].slots=Math.max(1,Number(production[type].slots)||0);if(!production.lines.some(l=>l.type===type))production.lines.push({type,recipe:null,slots:1});lastAction=`Recorded ${type} research and the first slot. Check recipe unlock prices and spare ingredients.`;renderProduction();recalc()}else if(button.dataset.unlockRecipe)confirmRecipe(button.dataset.unlockRecipe);else if(button.dataset.slot){addOwnedSlot(button.dataset.slot)}else{$('batch').value=button.dataset.batch;recalc()}});
+  document.querySelector('.galaxy').addEventListener('click',e=>{const button=e.target instanceof Element?e.target.closest('button[data-purchase],button[data-upgrade-group],button[data-research],button[data-batch],button[data-project],button[data-slot],button[data-unlock-recipe]'):null;if(!button)return;if(button.dataset.upgradeGroup!==undefined)upgradeGroup(Number(button.dataset.upgradeGroup));else if(button.dataset.purchase)confirmPurchase(button.dataset.purchase);else if(button.dataset.research)confirmResearch(button.dataset.research);else if(button.dataset.project){const type=button.dataset.project;if(type==='crafter'&&!production.smelter.researched)return;production[type].recipeOwned=1;production[type].researched=true;production[type].slots=Math.max(1,Number(production[type].slots)||0);if(!production.lines.some(l=>l.type===type))production.lines.push({type,recipe:null,slots:1});lastAction=`Recorded ${type} research and the first slot. Check recipe unlock prices and spare ingredients.`;renderProduction();if(combinedSnapshot)finishPurchase();else recalc()}else if(button.dataset.unlockRecipe)confirmRecipe(button.dataset.unlockRecipe);else if(button.dataset.slot){addOwnedSlot(button.dataset.slot)}else{$('batch').value=button.dataset.batch;recalc()}});
   $('productionGrid').addEventListener('input',e=>{const input=e.target;if(!(input instanceof HTMLElement)||!input.dataset.production)return;const p=production[input.dataset.production],value=input.type==='checkbox'?input.checked:input.value;if(input.dataset.field)p[input.dataset.field]=value;else if(input.dataset.stock)p.stock[input.dataset.stock]=value;else if(input.dataset.supply)p.supply[input.dataset.supply]=value;if(input.dataset.field==='recipeOwned'){p.recipePrice='';renderProduction()}recalc()});
   $('productionGrid').addEventListener('change',e=>{const input=e.target;if(input instanceof HTMLInputElement&&input.type==='checkbox')recalc()});
   $('productionGrid').addEventListener('toggle',e=>{const detail=e.target;if(detail instanceof HTMLDetailsElement&&detail.dataset.settingsType)production[detail.dataset.settingsType].settingsOpen=detail.open},true);
@@ -523,6 +587,7 @@
   owned.addEventListener('change',()=>{const required=Math.max(0,Math.ceil((Number(owned.value)-4)/3));if(Number(telescope.value)<required)telescope.value=String(required);rows()});
   $('steps').addEventListener('change',()=>{$('steps').value=String(stepsCount());recalc()});
   $('combinePlan').addEventListener('change',recalc);
+  $('refreshPlan').addEventListener('click',recalc);
   for(const id of fields.filter(x=>x!=='unlocked'&&x!=='batch'&&x!=='steps'))$(id).addEventListener(id==='telescope'?'change':'input',recalc);
   $('steps').addEventListener('input',()=>{const v=$('steps').value;if(/^\d+$/.test(v)&&Number(v)>=1&&Number(v)<=50)recalc()});
   $('numberFormat')?.addEventListener('change',recalc);
