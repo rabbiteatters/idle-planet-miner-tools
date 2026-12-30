@@ -13,3 +13,11 @@ Some later planets use placeholder art and planet data remains limited to the re
 ## Display and recommendation fixes
 
 Settings → Number display offers compact suffixes and scientific notation (for example 1.23e6). Researching the first smelter or crafter does not grant a recipe. Auto-sell is reserved for materials in the planned purchases or ingredients consumed by active lines. A later mining, cargo, or speed upgrade can be recorded independently if it is the next level on a planet already owned and its price fits the current budget; its projected income gain still assumes earlier plan steps.
+
+## Display and slot corrections
+
+This script also works if an older cached index.html lacks the number-format selector. Smelter and crafter controls start expanded. The visible Remove buttons undo a recorded slot; removing the first slot with no unlocked recipes clears that accidental research state. Removing slots preserves any recipes already unlocked.
+
+## Cards and selling a galaxy
+
+Galaxy settings, Smelter & crafter, Best N purchases, and planet levels are separate dashboard cards. The production material bar stays at the top and can expand for details. Sell Galaxy confirms before resetting this run to Balor level 1, no telescope research, no cash, and no smelter/crafter slots, recipes, or lines. It keeps number display and global bonus multipliers. Cancelling preserves the current run.

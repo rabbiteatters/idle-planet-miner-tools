@@ -21,17 +21,18 @@
   const slotBaseCosts={smelter:{2:50000,3:500000,4:10000000,5:5000000000,6:100000000000},crafter:{2:1000000,3:100000000}};
   const productionRequirements={smelter:[['Copper',600],['Iron',250]],crafter:[['Lead',5000],['Iron Bar',5]]};
   const telescopeMaterials=[null,'1,500 Iron + 5 Copper Bars','5 Lead Bars + 500 Silicon','10 Iron Nails + 15 Silicon Bars','5 Hammers + 20 Aluminum Bars','3 Circuits + 10 Gold Bars','3 Lasers + 25 Bronze Bars','3 Solar Panels + 20 Platinum Bars','3 Laser Torches + 10 Titanium Bars','3 Advanced Batteries + 10 Iridium Bars','3 Thermal Scanners + 10 Palladium Bars','3 Advanced Computers + 10 Osmium Bars','3 Navigation Modules + 10 Rhodium Bars','3 Radio Towers + 10 Inerton Alloys','5 Motors + 10 Scrith Alloys'];
-  const $=id=>document.getElementById(id), fields=['unlocked','telescope','numberFormat','priceMult','unlockMult','budget','globalMine','globalSpeed','globalCargo','batch','steps'];
+  const $=id=>document.getElementById(id), fields=['unlocked','telescope','priceMult','unlockMult','budget','globalMine','globalSpeed','globalCargo','batch','steps'];
   const state=(()=>{try{return JSON.parse(localStorage.getItem('planetGalaxyV2')||'{}')}catch{return {}}})();
   const owned=$('unlocked'); names.forEach((name,i)=>owned.add(new Option(`${i+1} · ${name}`,String(i+1))));
   const telescope=$('telescope');for(let i=0;i<=14;i++)telescope.add(new Option(i?`Telescope ${i} · planets ${i*3+2}–${Math.min(i*3+4,46)} visible`:'None · planets 1–4 visible',String(i)));
   for(const id of fields) if(state[id]!==undefined)$(id).value=state[id];
+  if($('numberFormat')&&state.numberFormat)$('numberFormat').value=state.numberFormat;
   if(!state.unlocked)owned.value='8';
   if(state.telescope===undefined)telescope.value=String(Math.max(0,Math.ceil((Number(owned.value)-4)/3)));
   if(!['1','5','10'].includes($('batch').value))$('batch').value='1';
   if(!Number.isInteger(Number($('steps').value))||Number($('steps').value)<1||Number($('steps').value)>10)$('steps').value='3';
   const data=state.planets && typeof state.planets==='object'?state.planets:{};
-  const compact=n=>{if(!Number.isFinite(n))return '—';if(n===0)return '0';const abs=Math.abs(n);if($('numberFormat').value==='scientific'&&abs>=1000)return n.toExponential(2).replace(/e\+/,'e');if(abs<1e-4)return n.toExponential(2);for(const [div,suf] of [[1e27,'Oc'],[1e24,'Sp'],[1e21,'Sx'],[1e18,'Qi'],[1e15,'Q'],[1e12,'T'],[1e9,'B'],[1e6,'M'],[1e3,'K']])if(abs>=div)return (n/div).toFixed(abs/div<10?2:1).replace(/\.0$/,'')+suf;return n.toLocaleString(undefined,{maximumFractionDigits:abs<1?4:2})};
+  const compact=n=>{if(!Number.isFinite(n))return '—';if(n===0)return '0';const abs=Math.abs(n);if($('numberFormat')?.value==='scientific'&&abs>=1000)return n.toExponential(2).replace(/e\+/,'e');if(abs<1e-4)return n.toExponential(2);for(const [div,suf] of [[1e27,'Oc'],[1e24,'Sp'],[1e21,'Sx'],[1e18,'Qi'],[1e15,'Q'],[1e12,'T'],[1e9,'B'],[1e6,'M'],[1e3,'K']])if(abs>=div)return (n/div).toFixed(abs/div<10?2:1).replace(/\.0$/,'')+suf;return n.toLocaleString(undefined,{maximumFractionDigits:abs<1?4:2})};
   const num=v=>v===''||v===null||v===undefined?NaN:Number(v);
   const positive=v=>Number.isFinite(v)&&v>0;
   const level=(kind,n)=>{let x=n-1;return kind==='m'?.25+.1*x+.017*x*x:kind==='s'?1+.2*x+x*x/75:Math.round(5+2*x+.1*x*x)};
@@ -44,7 +45,7 @@
     const p=production[type];p.supply??={};p.stock??={};p.recipePrice??='';p.settingsOpen??=false;
     if(p.recipeOwned===undefined)p.recipeOwned=p.researched&&p.unlocked?Math.min(productionRecipes[type].length,Number(p.recipe)+1):0;
     if(!p.researched)p.recipeOwned=0;
-    if(p.researched&&Number(p.slots)<1)p.slots=1;
+    if(!Number.isFinite(Number(p.slots))||Number(p.slots)<0)p.slots=0;
   }
   production.lines??=[];
   for(const type of ['smelter','crafter']){
@@ -58,7 +59,7 @@
   const nextSlotPrice=type=>slotCostFor(type,production[type],production.preferredVendor);
   const nextRecipePrice=type=>recipeCostFor(type,production[type]);
   let layoutSide=state.layoutSide==='right'?'right':'left';
-  function save(){try{localStorage.setItem('planetGalaxyV2',JSON.stringify({...Object.fromEntries(fields.map(id=>[id,$(id).value])),planets:data,production,layoutSide}))}catch{}}
+  function save(){try{localStorage.setItem('planetGalaxyV2',JSON.stringify({...Object.fromEntries(fields.map(id=>[id,$(id).value])),planets:data,production,layoutSide,numberFormat:$('numberFormat')?.value||'compact'}))}catch{}}
   function renderLayout(){const swapped=layoutSide==='right';document.querySelector('.galaxyLayout').classList.toggle('swapped',swapped);$('swapSides').setAttribute('aria-pressed',String(swapped));$('swapSides').textContent=swapped?'Swap sides · upgrade plan right':'Swap sides · upgrade plan left'}
   function renderLines(){
     for(const type of ['smelter','crafter']){
@@ -106,12 +107,25 @@
     const p=production[type];
     if(Number(p.slots)>=10)return;
     if(type==='crafter'&&!production.smelter.researched){production.smelter.researched=true;production.smelter.slots=Math.max(1,Number(production.smelter.slots)||0);if(!production.lines.some(line=>line.type==='smelter'))production.lines.push({type:'smelter',recipe:null,slots:1});}
-    if(!p.researched)p.recipeOwned=0;
+    if(!p.researched){p.recipeOwned=0;p.quickAutoResearch=true;}
     p.researched=true;p.slots=Math.max(0,Number(p.slots)||0)+1;p.price='';production.lines.push({type,recipe:null,slots:1});
+    renderProduction();document.querySelector('.production')?.setAttribute('open','');recalc();
+  }
+  function removeOwnedSlot(type){
+    const p=production[type];if(Number(p.slots)<1)return;
+    p.slots=Number(p.slots)-1;
+    const index=production.lines.findLastIndex(line=>line.type===type&&(line.recipe===null||line.recipe===''));
+    const fallback=production.lines.findLastIndex(line=>line.type===type);
+    const i=index>=0?index:fallback;
+    if(i>=0){if(Number(production.lines[i].slots)>1)production.lines[i].slots=Number(production.lines[i].slots)-1;else production.lines.splice(i,1)}
+    if(p.slots===0&&Number(p.recipeOwned)===0&&(type==='crafter'||!production.crafter.researched)){p.researched=false;p.quickAutoResearch=false}
+    p.price='';lastAction='Removed one '+type+' slot. Production recommendations have been recalculated.';
     renderProduction();recalc();
   }
   $('quickSmelter').addEventListener('click',()=>addOwnedSlot('smelter'));
+  $('removeSmelter')?.addEventListener('click',()=>removeOwnedSlot('smelter'));
   $('quickCrafter').addEventListener('click',()=>addOwnedSlot('crafter'));
+  $('removeCrafter')?.addEventListener('click',()=>removeOwnedSlot('crafter'));
   function renderProduction(){
     $('productionGrid').innerHTML=['smelter','crafter'].map(type=>{
       const p=production[type],label=type==='smelter'?'Smelter':'Crafter',requirements=productionRequirements[type];
@@ -138,8 +152,8 @@
     renderLines();
   }
   const materialPanel=$('materialPanel');
-  materialPanel.addEventListener('focusout',()=>setTimeout(()=>{if(!materialPanel.contains(document.activeElement))materialPanel.open=false},0));
-  document.addEventListener('pointerdown',event=>{if(materialPanel.open&&!materialPanel.contains(event.target))materialPanel.open=false});
+  materialPanel?.addEventListener('focusout',()=>setTimeout(()=>{if(!materialPanel.contains(document.activeElement))materialPanel.open=false},0));
+  document.addEventListener('pointerdown',event=>{if(materialPanel?.open&&!materialPanel.contains(event.target))materialPanel.open=false});
   const freeSlots=(type,p,model)=>{const assigned=model.lines.filter(line=>line.type===type).reduce((sum,line)=>sum+Number(line.slots||0),0);return Math.max(0,Number(p.slots)-assigned)};
   function estimateOutput(type,p,index){
     const recipe=productionRecipes[type][index];if(!recipe)return null;
@@ -266,6 +280,8 @@
   function recalc(){
     $('quickSmelter').textContent=`+ Add smelter (${production.smelter.researched?production.smelter.slots:0} owned)`; $('quickCrafter').textContent=`+ Add crafter (${production.crafter.researched?production.crafter.slots:0} owned)`;
     $('quickSmelter').disabled=Number(production.smelter.slots)>=10; $('quickCrafter').disabled=Number(production.crafter.slots)>=10;
+    if($('removeSmelter'))$('removeSmelter').disabled=Number(production.smelter.slots)<1;
+    if($('removeCrafter'))$('removeCrafter').disabled=Number(production.crafter.slots)<1;
     $('productionCounts').textContent=['smelter','crafter'].map(t=>`${production[t].researched?production[t].slots:0} ${t}${Number(production[t].slots)===1?'':'s'}`).join(' · ');
     $('bestHeading').textContent=`Best ${$('steps').value} purchases`;
     actionable=new Map();$('actionNotice').textContent=lastAction;
@@ -394,8 +410,21 @@
   document.addEventListener('wheel',e=>{const input=e.target;if(input instanceof HTMLInputElement&&input.type==='number'&&document.activeElement===input)input.blur()},{passive:true});
   $('fillOnes').addEventListener('click',()=>{for(let i=0;i<Number(owned.value);i++){data[i]??={};for(const k of ['m','s','c'])if(data[i][k]===undefined||data[i][k]==='')data[i][k]='1'}rows()});
   $('clearGalaxy').addEventListener('click',()=>{for(const key of Object.keys(data))delete data[key];lastAction='';$('batch').value='1';$('priceMult').value='1';$('unlockMult').value='1';$('budget').value='';telescope.value=String(Math.max(0,Math.ceil((Number(owned.value)-4)/3)));for(const id of ['globalMine','globalSpeed','globalCargo'])$(id).value='1';rows()});
+  $('sellGalaxy')?.addEventListener('click',()=>{
+    if(!window.confirm('Sell this galaxy and reset planets, telescope, smelters, crafters, recipes and cash? Your number display and global bonuses will stay saved.'))return;
+    for(const key of Object.keys(data))delete data[key];
+    data[0]={m:'1',s:'1',c:'1'};
+    owned.value='1';telescope.value='0';$('budget').value='';
+    for(const type of ['smelter','crafter'])Object.assign(production[type],{
+      researched:false,slots:0,recipeOwned:0,recipe:0,price:'',recipePrice:'',speed:'1',value:'1',stock:{},supply:{},settingsOpen:false,quickAutoResearch:false
+    });
+    production.lines=[];production.preferredVendor=false;$('preferredVendor').checked=false;
+    lastAction='Galaxy sold. New run started with Balor at level 1.';
+    renderProduction();rows();
+  });
   owned.addEventListener('change',()=>{const required=Math.max(0,Math.ceil((Number(owned.value)-4)/3));if(Number(telescope.value)<required)telescope.value=String(required);rows()});
   for(const id of fields.filter(x=>x!=='unlocked'&&x!=='batch'))$(id).addEventListener(id==='telescope'?'change':'input',recalc);
+  $('numberFormat')?.addEventListener('change',recalc);
   renderLayout();renderProduction();renderLines();rows();
   window.addEventListener('pageshow',()=>{$('preferredVendor').checked=Boolean(production.preferredVendor);renderProduction();renderLines();recalc()});
 })();
