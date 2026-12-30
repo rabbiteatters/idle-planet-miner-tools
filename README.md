@@ -1,4 +1,4 @@
-# Planet Balance — Idle Planet Miner calculator v1.5.4
+# Planet Balance — Idle Planet Miner calculator v1.5.5
 
 App version: **1.5.3**. Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
 
@@ -10,7 +10,7 @@ The Smelter and Crafter cards each have an **Unlock next slot** button with its 
 
 Best N accepts a custom 1–50 step count and can include slots and recipes and can suggest assigning a recipe to a line. Best N estimates spare ore from your unlocked planet levels, subtracts ingredients used by active production lines, and compares the new product sale value with the sale value of its inputs. You can enter measured spare ingredient rates in production settings to override those rate estimates. Blank production lines are available for a recipe unlock without buying another slot. Forecasts use the correct line number within each machine and count a new slot’s income once, after selecting its recommended recipe. First smelter or crafter research includes its first recipe; research materials are valued at their estimated sale price for ranking. Game prices and recommendations are estimates; check the displayed price in your game when it differs.
 
-The optional combined view groups consecutive planned upgrades of the same stat on the same planet. Its summary gives the number of purchases, cumulative levels, total estimated price, and projected total value gain. Expand a group to record its individual purchases. Plan borders indicate the upgrade type; the shade alternates whenever the plan switches planets.
+The optional combined view includes every selected step. It groups planned upgrades of the same stat on the same planet even when other purchases occur between them. A summary at the top shows total estimated cost for all planned steps, split into cash purchases and the estimated sale value of research materials. Each group shows its original step numbers, number of upgrades, cumulative levels, cash price and projected value gain. Expand a group to record individual purchases; the original step numbers preserve purchase order. Plan borders indicate the upgrade type; the shade alternates whenever the displayed groups switch planets.
 
 ## Other controls
 
