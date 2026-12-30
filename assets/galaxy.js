@@ -178,6 +178,21 @@
     const materialCost=requirements.reduce((sum,[name,n])=>sum+n*(values.get(name)||0),0);
     return {k:'telescope',i,research:tel+1,cost:0,pathCost,materialCost,unknown,requirements,gain,valueGain,score:valueGain/(pathCost+materialCost),affordable:true};
   }
+  // Availability is evaluated against the owned planets and recipes at each step.
+  const oreNamesByCode={Cu:'Copper',Fe:'Iron',Pb:'Lead',Si:'Silicon',Al:'Aluminum',Ag:'Silver',Au:'Gold',Di:'Diamond',Pt:'Platinum',Ti:'Titanium',Ir:'Iridium',Pd:'Palladium',Os:'Osmium',Rh:'Rhodium',In:'Inerton',Qu:'Quadium',Sc:'Scrith'};
+  function materialAvailable(name,count,prod,seen=new Set()){
+    if(seen.has(name))return false;
+    if(Object.values(oreNamesByCode).includes(name))return mix.slice(0,count).some(entry=>entry.split(' ').some(part=>oreNamesByCode[part.match(/^[A-Za-z]+/)[0]]===name));
+    for(const type of ['smelter','crafter']){
+      const index=productionRecipes[type].findIndex(r=>r[0]===name),p=prod[type];
+      if(index>=0)return !!p.researched&&Number(p.slots)>0&&index<Number(p.recipeOwned)&&Object.keys(productionRecipes[type][index][3]).every(n=>materialAvailable(n,count,prod,new Set([...seen,name])));
+    }
+    return false;
+  }
+  function requirementsReady(x,count,prod){
+    const names=x.k==='telescope'?x.requirements.map(r=>r[0]):x.k==='project'?productionRequirements[x.type].map(r=>r[0]):x.k==='recipe'||x.k==='slot'?Object.keys(productionRecipes[x.type][x.k==='recipe'?x.index:Number(prod[x.type].recipe)][3]):[];
+    return names.every(name=>materialAvailable(name,count,prod));
+  }
   function forecastChoices(model){
     const picks=[],{planets,production:prod,count,budget,batch,mul,unlockMul,global,tel}=model;
     for(const type of ['smelter','crafter']){
@@ -204,7 +219,7 @@
       if(positive(cost)&&positive(gain))picks.push({i,k:'unlock',level:1,cost,gain,valueGain,score:valueGain/cost,affordable:cost<=budget,balanced:carried>=stats.m});
     }
     const research=telescopeCandidate(count,tel,budget,unlockMul,global);if(research)picks.push(research);
-    return picks.filter(x=>x.affordable).sort((a,b)=>b.score-a.score||b.valueGain-a.valueGain);
+    return picks.filter(x=>x.affordable&&requirementsReady(x,count,prod)).sort((a,b)=>b.score-a.score||b.valueGain-a.valueGain);
   }
   function applyForecast(x,model){
     model.budget-=x.cost;
@@ -276,7 +291,7 @@
     }
     const research=telescopeCandidate(count,tel,budget,unlockMul,global);if(research)picks.push(research);
     picks.sort((a,b)=>b.score-a.score||b.valueGain-a.valueGain);
-    const affordable=picks.filter(x=>x.affordable);
+    const affordable=picks.filter(x=>x.affordable&&requirementsReady(x,count,production));
     affordable.forEach(x=>actionable.set(purchaseKey(x),x));
     const header=`<p class="tiny">${completed} of ${count} owned planets ready · ${affordable.length} affordable choices</p>`;
     if(!completed&&picks.length===0){$('galaxyResults').innerHTML=header+'<div class="note">Enter the three current levels on your planets to compare upgrades. Telescope research is shown above when the next group is hidden.</div>';return}
@@ -285,16 +300,17 @@
     const plan=[];let pendingSlot=null,pendingPlanet=false;
     for(let j=0;j<Number($('steps').value);j++){
       const options=j===0?affordable:forecastChoices(model);
-      const x=pendingPlanet?options.find(choice=>choice.k==='unlock'):pendingSlot?options.find(choice=>choice.k==='slot'&&choice.type===pendingSlot):options[0];
+      const x=(pendingPlanet?options.find(choice=>choice.k==='unlock'):pendingSlot?options.find(choice=>choice.k==='slot'&&choice.type===pendingSlot):null)||options[0];
       if(!x)break;plan.push(x);pendingPlanet=x.k==='telescope';pendingSlot=x.k==='recipe'&&x.needsSlot?x.type:null;applyForecast(x,model);
     }
     materialSummary(ores,plan);
     const labels={m:'Mining',s:'Ship speed',c:'Cargo'};
     $('galaxyResults').innerHTML=header+plan.map((x,j)=>{
+      const direct=affordable.find(a=>purchaseKey(a)===purchaseKey(x));
       const productionPick=x.k==='slot'||x.k==='recipe'||x.k==='project';
       const title=x.k==='telescope'?`Research Telescope ${x.research}`:x.k==='project'?`Research ${x.type} (first slot)`:x.k==='recipe'?`Unlock ${x.name} recipe`:x.k==='slot'?`Buy ${x.type} slot for ${x.name}`:x.k==='unlock'?`Unlock ${x.i+1} · ${names[x.i]}`:`${x.i+1} · ${names[x.i]} — ${labels[x.k]} ${x.from} → ${x.level}`;
       const price=x.k==='telescope'?`${telescopeMaterials[x.research]} · then planet ${compact(x.pathCost)}${x.unknown?' · partial material valuation':''}`:x.k==='project'?`Research materials · recipe path ${compact(x.pathCost)}`:x.k==='recipe'?`Recipe ${compact(x.cost)}${x.needsSlot?` · then slot ${compact(x.pathCost-x.cost)}`:''}`:`Price ${compact(x.cost)}`;
-      return `<div class="pick ${j===0?'best':'futureStep'}"><div class="rankItem">${productionPick?'<span class="planetThumb" style="display:grid;place-items:center;font-size:24px" aria-hidden="true">⚙</span>':`<img class="planetThumb" src="${(x.i+1)<=5?"./assets/"+(x.i+1)+".png":"./assets/planet-placeholder.svg"}" alt="" loading="lazy">`}<div class="rankBody"><strong>${j+1}. ${title}</strong><small>${price} · +${compact(x.valueGain)} ${productionPick?'net ':''}base value/s${x.k==='telescope'?' after buying planet (stock not checked)':x.k==='recipe'?' once producing':''}</small><div class="badges"><span>${compact(x.score)} value/s per $${x.k==='recipe'&&x.needsSlot?' for both purchases':''}</span>${x.k==='unlock'?'<span>New planet</span>':''}${x.k==='recipe'?'<span>Recipe path</span>':''}${x.k==='slot'?'<span>Production slot</span>':''}</div></div></div>${j===0?`<div class="rankActions"><span class="tiny">${x.k==='telescope'?'Verify research materials in game':x.k==='project'?'Research project':x.k==='recipe'&&x.needsSlot?'First buy the recipe; the slot follows':x.k==='unlock'?'One planet':x.k==='slot'?'One slot':`×${x.quantity} levels`}</span><button type="button" class="upgradeAction" data-purchase="${purchaseKey(x)}">${x.k==='telescope'||x.k==='project'?'Mark researched':x.k==='recipe'?'Record recipe unlock':x.k==='slot'?'Record slot purchase':x.k==='unlock'?'Mark unlocked':`Upgrade ×${x.quantity}`}</button></div>`:''}</div>`
+      return `<div class="pick ${j===0?'best':'futureStep'}"><div class="rankItem">${productionPick?'<span class="planetThumb" style="display:grid;place-items:center;font-size:24px" aria-hidden="true">⚙</span>':`<img class="planetThumb" src="${(x.i+1)<=5?"./assets/"+(x.i+1)+".png":"./assets/planet-placeholder.svg"}" alt="" loading="lazy">`}<div class="rankBody"><strong>${j+1}. ${title}</strong><small>${price} · +${compact(x.valueGain)} ${productionPick?'net ':''}base value/s${x.k==='telescope'?' after buying planet (stock not checked)':x.k==='recipe'?' once producing':''}</small><div class="badges"><span>${compact(x.score)} value/s per $${x.k==='recipe'&&x.needsSlot?' for both purchases':''}</span>${x.k==='unlock'?'<span>New planet</span>':''}${x.k==='recipe'?'<span>Recipe path</span>':''}${x.k==='slot'?'<span>Production slot</span>':''}</div></div></div>${`<div class="rankActions"><span class="tiny">${x.k==='telescope'?'Verify research materials in game':x.k==='project'?'Research project':x.k==='recipe'&&x.needsSlot?'First buy the recipe; the slot follows':x.k==='unlock'?'One planet':x.k==='slot'?'One slot':`×${x.quantity} levels`}</span><button type="button" class="upgradeAction" data-purchase="${purchaseKey(x)}" ${direct?'':'disabled title="Requires earlier purchases or more cash"'}>${x.k==='telescope'||x.k==='project'?'Mark researched':x.k==='recipe'?'Record recipe unlock':x.k==='slot'?'Record slot purchase':x.k==='unlock'?'Mark unlocked':`Upgrade ×${x.quantity}`}</button>${direct?'':'<small>Requires earlier purchases</small>'}</div>`}</div>`
     }).join('')+(plan.length<Number($('steps').value)?'<p class="tiny">Further steps need more cash, research, planet levels, or production details.</p>':'');
   }
   $('planetRows').addEventListener('input',e=>{const input=e.target;if(!input.matches('[data-planet][data-key]'))return;const i=Number(input.dataset.planet),key=input.dataset.key;data[i]??={};data[i][key]=input.value;recalc()});
