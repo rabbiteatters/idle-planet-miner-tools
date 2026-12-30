@@ -24,6 +24,7 @@ main>.productionOverview{width:100%;margin:0 0 8px}main>.top{margin:0 0 8px}
 
 /* Separate planning cards and floating production materials. */
 .topCards{display:grid;grid-template-columns:minmax(270px,.85fr) minmax(0,1.5fr);gap:14px;align-items:start}
+.topCards:has(> .settingsCard:not([open])),.topCards:has(> .productionSection .production:not([open])){grid-template-columns:minmax(0,1fr)}
 .settingsCard .settingsContent>.fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .settingsCard h2,.productionSection h2{margin-bottom:10px}
 .productionSection .production{margin:8px 0 0}
@@ -32,14 +33,14 @@ main>.productionOverview{width:100%;margin:0 0 8px}main>.top{margin:0 0 8px}
 #materialPanel{position:sticky;top:0;z-index:40;background:#102437;max-height:65vh;overflow:auto;box-shadow:0 9px 22px #0008}
 #materialPanel summary{cursor:pointer;font-weight:700;list-style:none}
 #materialPanel summary::-webkit-details-marker{display:none}
-#materialPanel summary small{font-weight:400;color:#a4bdcb;margin-left:8px}
+#materialPanel summary .summaryHint{font-weight:400;color:#a4bdcb;margin-left:8px}
 #materialPanel .materialList{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
 #materialPanel .materialItem{flex:1 1 160px}
-#materialPanel:not([open]) .materialItem{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:4px 8px!important;font-size:12px}
-#materialPanel:not([open]) .materialList{max-height:80px;overflow:auto}
-#materialPanel:not([open]) .materialDetail{display:none}
-#materialPanel[open] .materialCompact{display:none}
-#materialPanel:not([open]) .materialLock{float:none;order:2}
+#materialPanel #materialSummary{max-height:80px;overflow:auto}
+#materialPanel #materialSummary .materialItem{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:4px 8px!important;font-size:12px}
+#materialPanel #materialSummary .materialLock{float:none;order:2}
+#materialPanel[open] #materialSummary{display:none}
+#materialPanel #materialDetails .materialCompact{display:none}
 @media(max-width:1100px){.topCards{grid-template-columns:1fr}}
 @media(max-width:650px){.settingsCard .settingsContent>.fields{grid-template-columns:1fr}}
 /* One production line corresponds to one purchased slot. */
@@ -58,11 +59,12 @@ main>.productionOverview{width:100%;margin:0 0 8px}main>.top{margin:0 0 8px}
 .settingsCard>summary:after{content:'⌄';float:right;color:#78dfc2}
 .settingsCard[open]>summary:after{content:'⌃'}
 .settingsCard .settingsContent{padding-top:12px}
+.appVersion{margin-left:auto;white-space:nowrap;border:1px solid #426879;border-radius:999px;padding:3px 8px;color:#a9dbc9;background:#102b37;font-size:11px;font-weight:700}
 </style>
 <script>document.addEventListener('error',function(e){const img=e.target;if(img.tagName==='IMG' && img.classList.contains('planetThumb') && !img.dataset.fallback){img.dataset.fallback='1';img.classList.add('fallback');img.src='./assets/planet-placeholder.svg';}},true);</script></head>
 <body><main>
-<details class="panel productionOverview" id="materialPanel"><summary>Production materials <small>Click for prices, rates and income</small></summary><div aria-live="polite" class="materialList" id="materialSummary"></div><p class="tiny materialDetail">Estimated from completed planet levels and active production lines. Sale values are base estimates.</p></details>
-<div class="top"><span aria-hidden="true" class="orb"></span><span class="brand">PLANET BALANCE / IDLE PLANET MINER</span></div>
+<details class="panel productionOverview" id="materialPanel"><summary>Production materials <small class="summaryHint">Click for prices, rates and income</small><span aria-live="polite" class="materialList" id="materialSummary"></span></summary><div class="materialList" id="materialDetails"></div><p class="tiny materialDetail">Estimated from completed planet levels and active production lines. Sale values are base estimates.</p></details>
+<div class="top"><span aria-hidden="true" class="orb"></span><span class="brand">PLANET BALANCE / IDLE PLANET MINER</span><span class="appVersion" aria-label="App version 1.5.2">v1.5.2</span></div>
 
 <section class="galaxy">
 <div class="topCards"><details class="panel settingsCard" id="galaxySettings"><summary>Galaxy settings</summary><div class="settingsContent">
@@ -129,4 +131,4 @@ main>.productionOverview{width:100%;margin:0 0 8px}main>.top{margin:0 0 8px}
   $('numberFormat')?.addEventListener('change',render);
   render();
 })();
-</script><script defer="" src="./assets/galaxy.js?v=production13"></script></body></html>
+</script><script defer="" src="./assets/galaxy.js?v=1.5.2"></script></body></html>

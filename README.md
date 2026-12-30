@@ -1,10 +1,10 @@
-# Planet Balance — Idle Planet Miner calculator
+# Planet Balance — Idle Planet Miner calculator v1.5.2
 
-Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
+App version: **1.5.2**. Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
 
 ## Production
 
-The floating material list starts collapsed and closes after focus leaves it. Its compact view shows materials marked for auto sell or reserved for upcoming purchases. Expand it for sale price per item, production rate, and estimated gross income.
+The floating material list starts collapsed and closes after focus leaves it. Its compact view always shows every produced material by name with Auto-sell or Keep status, including reserved purchase steps. Expand it for sale price per item, production rate, and estimated gross income.
 
 The Smelter and Crafter cards each have an **Unlock next slot** button with its known price, and an **Unlock next recipe** button with the recipe name and price. Unlocking the first machine grants its first recipe. Each unlocked slot adds one blank production line; select from unlocked recipes on that line. The small × on a line asks for confirmation, then removes that line and its slot. Later slot prices without reliable data show **enter price** until you provide an in-game price in that card's settings. Preferred Vendor changes estimated slot prices.
 
@@ -12,6 +12,6 @@ Best N accepts a custom 1–50 step count and can include slots and recipes and 
 
 ## Other controls
 
-Galaxy settings starts collapsed; click its heading to edit planet count, Telescope, cash, bonuses, or reset controls. Smelter & crafter, Best N purchases, and planets appear in separate cards. Number display supports compact suffixes and scientific notation. Planet mining, ship speed, and cargo purchases can be marked independently when they are the next level on an owned planet. **Sell Galaxy** asks for confirmation and resets the current run, preserving display and bonus settings.
+Galaxy settings starts collapsed; click its heading to edit planet count, Telescope, cash, bonuses, or reset controls. Galaxy settings and Smelter & crafter stack into one column whenever either card is collapsed; when both are open on a wide screen, they appear side by side. Best N purchases and planets appear in separate cards. Number display supports compact suffixes and scientific notation. Planet mining, ship speed, and cargo purchases can be marked independently when they are the next level on an owned planet. **Sell Galaxy** asks for confirmation and resets the current run, preserving display and bonus settings.
 
 Older saves with multiple slots on one line are split into individual lines when loaded. Later planets have placeholder art where no image is available.

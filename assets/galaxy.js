@@ -104,12 +104,18 @@
     Object.entries(oreNamesByCode).forEach(([code,name])=>saleValues.set(name,prices[code]));
     const outputMultiplier=name=>{for(const type of ['smelter','crafter'])if(productionRecipes[type].some(r=>r[0]===name))return positive(num(production[type].value))?num(production[type].value):1;return 1};
     const entries=Object.entries(rates).filter(([,rate])=>positive(rate)).sort((a,b)=>b[1]-a[1]);
-    $('materialSummary').innerHTML=(issues.length?`<p class="note">Check active slots: ${issues.join(' · ')}. Those lines are excluded until their totals match the slots owned.</p>`:'')+(entries.length?entries.map(([name,rate])=>{
+    const items=entries.map(([name,rate])=>{
       const used=demand[name]||0,excess=Math.max(0,rate-used);
       const steps=locks.get(name)||[],sell=steps.length===0&&used===0,sale=(saleValues.get(name)||0)*outputMultiplier(name);
       const advice=sell?'Auto-sell 100%':used>0&&excess>0?`Keep for recipes · up to ${compact(excess)}/s surplus`:'Keep for planned purchases or active recipes';
-      return `<div class="materialItem ${sell?'sell':steps.length?'locked':''}">${steps.length?`<span class="materialLock" title="Reserved for purchase steps ${steps.join(', ')}">🔒 ${steps.join(',')}</span>`:''}<b>${name}</b><small class="materialDetail">Sale price ${compact(sale)} each · ${compact(rate)}/s · est. ${compact(rate*sale)}/s</small><small class="materialDetail">${advice}</small><small class="materialCompact">${steps.length?'Reserved for '+steps.join(','):sell?'Auto-sell':'Keep'}</small></div>`
-    }).join(''):'<p class="tiny">Enter planet levels or add an active production line to see materials here.</p>');
+      const status=sell?'Auto-sell':steps.length?`Keep · step ${steps.join(', ')}`:'Keep';
+      const lock=steps.length?`<span class="materialLock" title="Reserved for purchase steps ${steps.join(', ')}">🔒 ${steps.join(',')}</span>`:'';
+      const css=`materialItem ${sell?'sell':steps.length?'locked':''}`;
+      return {compact:`<span class="${css}"><b>${name}</b><small class="materialCompact">${status}</small>${lock}</span>`,detail:`<div class="${css}">${lock}<b>${name}</b><small class="materialDetail">Sale price ${compact(sale)} each · ${compact(rate)}/s · est. ${compact(rate*sale)}/s</small><small class="materialDetail">${advice}</small></div>`};
+    });
+    const empty='<p class="tiny">Enter planet levels or add an active production line to see materials here.</p>';
+    $('materialSummary').innerHTML=items.length?items.map(item=>item.compact).join(''):empty;
+    if($('materialDetails'))$('materialDetails').innerHTML=(issues.length?`<p class="note">Check active slots: ${issues.join(' · ')}. Those lines are excluded until their totals match the slots owned.</p>`:'')+(items.length?items.map(item=>item.detail).join(''):empty);
   }
   function addOwnedSlot(type){
     const p=production[type],first=!p.researched;
