@@ -1,27 +1,17 @@
 # Planet Balance — Idle Planet Miner calculator
 
-Static GitHub Pages site. Copy `index.html` and `assets/` to the root of your existing repository; commit and push. Browser progress is stored in localStorage under `planetGalaxyV2` on the same site origin.
+Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
 
 ## Production
 
-The floating material panel is collapsed initially. Click its heading for base sale prices, estimated production per second and estimated gross income per second. It closes when focus moves away or you click outside it. Compact chips show auto-sell and reserved status.
+The floating material list starts collapsed and closes after focus leaves it. Its compact view shows materials marked for auto sell or reserved for upcoming purchases. Expand it for sale price per item, production rate, and estimated gross income.
 
-Use Add smelter / Add crafter or Unlock new slot to record ownership. Each new slot creates an unassigned line. Unlock new recipe lists locked recipes; only the next recipe can be unlocked in order. Production lines list only unlocked recipes. Best N can suggest switching or assigning a recipe when spare ingredient rates are entered in production settings. Estimates require your supply and unlock information and are not guaranteed in-game prices.
+The Smelter and Crafter cards each have an **Unlock next slot** button with its known price, and an **Unlock next recipe** button with the recipe name and price. Unlocking the first machine grants its first recipe. Each unlocked slot adds one blank production line; select from unlocked recipes on that line. The small × on a line asks for confirmation, then removes that line and its slot. Later slot prices without reliable data show **enter price** until you provide an in-game price in that card's settings. Preferred Vendor changes estimated slot prices.
 
-Some later planets use placeholder art and planet data remains limited to the recovered model.
+Best N accepts a custom 1–50 step count and can include slots and recipes and can suggest assigning a recipe to a line. Best N estimates spare ore from your unlocked planet levels, subtracts ingredients used by active production lines, and compares the new product sale value with the sale value of its inputs. You can enter measured spare ingredient rates in production settings to override those rate estimates. First smelter or crafter research includes its first recipe; research materials are valued at their estimated sale price for ranking. Game prices and recommendations are estimates; check the displayed price in your game when it differs.
 
-## Display and recommendation fixes
+## Other controls
 
-Settings → Number display offers compact suffixes and scientific notation (for example 1.23e6). Researching the first smelter or crafter does not grant a recipe. Auto-sell is reserved for materials in the planned purchases or ingredients consumed by active lines. A later mining, cargo, or speed upgrade can be recorded independently if it is the next level on a planet already owned and its price fits the current budget; its projected income gain still assumes earlier plan steps.
+Galaxy settings starts collapsed; click its heading to edit planet count, Telescope, cash, bonuses, or reset controls. Smelter & crafter, Best N purchases, and planets appear in separate cards. Number display supports compact suffixes and scientific notation. Planet mining, ship speed, and cargo purchases can be marked independently when they are the next level on an owned planet. **Sell Galaxy** asks for confirmation and resets the current run, preserving display and bonus settings.
 
-## Display and slot corrections
-
-This script also works if an older cached index.html lacks the number-format selector. Smelter and crafter controls start expanded. The visible Remove buttons undo a recorded slot; removing the first slot with no unlocked recipes clears that accidental research state. Removing slots preserves any recipes already unlocked.
-
-## Cards and selling a galaxy
-
-Galaxy settings, Smelter & crafter, Best N purchases, and planet levels are separate dashboard cards. The production material bar stays at the top and can expand for details. Sell Galaxy confirms before resetting this run to Balor level 1, no telescope research, no cash, and no smelter/crafter slots, recipes, or lines. It keeps number display and global bonus multipliers. Cancelling preserves the current run.
-
-## One line per slot
-
-Every owned smelter or crafter slot has one production line. Removing a line also removes that purchased slot, and the slot count updates immediately. Older saved lines with a quantity greater than one are split into individual lines when loaded. Use Unlock new slot or the quick Add button to add a new blank line.
+Older saves with multiple slots on one line are split into individual lines when loaded. Later planets have placeholder art where no image is available.
