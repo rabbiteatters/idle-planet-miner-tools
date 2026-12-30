@@ -36,7 +36,7 @@
   const positive=v=>Number.isFinite(v)&&v>0;
   const level=(kind,n)=>{let x=n-1;return kind==='m'?.25+.1*x+.017*x*x:kind==='s'?1+.2*x+x*x/75:Math.round(5+2*x+.1*x*x)};
   const parseCash=s=>{const m=String(s).trim().replaceAll(',','').match(/^(\d+(?:\.\d+)?(?:e[+-]?\d+)?)([kmbtq]?)$/i);if(!m)return NaN;return Number(m[1])*({k:1e3,m:1e6,b:1e9,t:1e12,q:1e15}[m[2].toLowerCase()]||1)};
-  const purchaseKey=x=>x.k==='slot'?`slot:${x.type}:${x.slots}`:x.k==='recipe'?`recipe:${x.type}:${x.index}`:x.k==='unlock'?`${x.i}:unlock:1`:`${x.i}:${x.k}:${x.level}:${x.quantity}`;
+  const purchaseKey=x=>x.k==='telescope'?`telescope:${x.research}`:x.k==='project'?`project:${x.type}`:x.k==='slot'?`slot:${x.type}:${x.slots}`:x.k==='recipe'?`recipe:${x.type}:${x.index}`:x.k==='unlock'?`${x.i}:unlock:1`:`${x.i}:${x.k}:${x.level}:${x.quantity}`;
   let actionable=new Map(),lastAction='';
   const production=state.production&&typeof state.production==='object'?state.production:{};
   for(const type of ['smelter','crafter']){
@@ -79,7 +79,8 @@
     for(const name of [...namesUsed])reserveIngredients(name);
     const locks=new Map();
     for(const [i,x] of plan.entries()){
-      if(x.k!=='recipe'&&x.k!=='slot')continue;
+      if(x.k==='telescope'){const seen=new Set();function markResearch(name){if(seen.has(name))return;seen.add(name);if(!locks.has(name))locks.set(name,[]);locks.get(name).push(i+1);namesUsed.add(name);const r=byProduct.get(name);if(r)Object.keys(r[3]).forEach(markResearch)}x.requirements.forEach(([name])=>markResearch(name));continue;}
+      if(x.k!=='recipe'&&x.k!=='slot'&&x.k!=='project')continue;
       const recipe=productionRecipes[x.type]?.find(r=>r[0]===x.name);if(!recipe)continue;
       const seen=new Set();function mark(name){if(seen.has(name))return;seen.add(name);if(!locks.has(name))locks.set(name,[]);locks.get(name).push(i+1);namesUsed.add(name);const r=byProduct.get(name);if(r)Object.keys(r[3]).forEach(mark)}
       Object.keys(recipe[3]).forEach(mark);
@@ -99,11 +100,11 @@
       const inputs=Object.entries(recipe[3]).map(([name,[amount]])=>`<label class="field"><span>Spare ${name} / sec · ${amount.toLocaleString()} per ${recipe[0]}</span><input type="text" inputmode="decimal" data-production="${type}" data-supply="${name}" value="${p.supply?.[name]??''}" placeholder="After other slots"></label>`).join('');
       const nextIndex=Number(p.recipeOwned),next=productionRecipes[type][nextIndex],slotCost=nextSlotPrice(type);
       const nextRecipe=next?`<div class="quickActions"><span>Next recipe: <strong>${next[0]}</strong> · <b id="recipeCost_${type}">${compact(nextRecipePrice(type))}</b></span><button type="button" class="upgradeAction" data-unlock-recipe="${type}">Record unlock</button></div><small id="recipePriceInfo_${type}" class="tiny"></small>`:'<p class="tiny">All recipes in this calculator are unlocked.</p>';
-      return `<div class="productionCard"><h3>${label}</h3><p class="tiny">${p.researched?`${p.slots} slot${Number(p.slots)===1?'':'s'} owned`:`Research needs ${requirements.map(([name,amount])=>`${amount.toLocaleString()} ${name}`).join(' + ')}`}</p>${p.researched?'':`<button type="button" class="upgradeAction" data-project="${type}">Mark research done</button>`}<details class="recipeUnlocks"><summary>Unlock recipes · ${nextIndex} owned</summary>${nextRecipe}</details><label class="field"><span>Recipe to sell with a new slot</span><select data-production="${type}" data-field="recipe">${productionRecipes[type].map((r,i)=>`<option value="${i}" ${Number(p.recipe)===i?'selected':''}>${r[0]}</option>`).join('')}</select></label><p class="tiny" id="slotPriceInfo_${type}"></p><div class="productionStatus" id="productionStatus_${type}"></div><div class="quickActions"><button type="button" class="upgradeAction" id="buySlot_${type}" data-slot="${type}" disabled>Record slot purchase</button></div><details class="productionSettings" data-settings-type="${type}" ${p.settingsOpen?'open':''}><summary>Settings and price overrides</summary>${p.researched?'':`<div class="ingredients">${stock}</div>`}<label class="field"><span>Slots owned</span><input type="number" inputmode="numeric" min="0" max="10" step="1" data-production="${type}" data-field="slots" value="${p.slots??0}"></label><label class="field"><span>Next slot price override</span><input type="text" inputmode="decimal" data-production="${type}" data-field="price" value="${p.price??''}" placeholder="${positive(slotCost)?`Suggested: ${compact(slotCost)}`:'Read from game'}"></label><label class="field"><span>Highest recipe unlocked</span><select data-production="${type}" data-field="recipeOwned"><option value="0" ${nextIndex===0?'selected':''}>None</option>${productionRecipes[type].map((r,i)=>`<option value="${i+1}" ${nextIndex===i+1?'selected':''}>${r[0]}</option>`).join('')}</select></label>${next?`<label class="field"><span>Next recipe price override</span><input type="text" inputmode="decimal" data-production="${type}" data-field="recipePrice" value="${p.recipePrice}" placeholder="Reference: ${compact(recipeUnlockCosts[type][nextIndex])}"></label>`:''}<div class="fields" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px"><label class="field"><span>Production speed ×</span><input type="number" min="0.001" step="any" data-production="${type}" data-field="speed" value="${p.speed??1}"></label><label class="field"><span>Output sale value ×</span><input type="number" min="0.001" step="any" data-production="${type}" data-field="value" value="${p.value??1}"></label></div><div class="ingredients">${inputs}</div></details><div class="cardLines"><div class="lineHeader"><strong>Running recipes</strong><button type="button" class="reset" data-add-line="${type}">+ Add ${type==='smelter'?'smelting':'crafting'} line</button></div><div id="activeLines_${type}"></div></div></div>`;
+      return `<div class="productionCard"><h3>${label}</h3><p class="tiny">${p.researched?`${p.slots} slot${Number(p.slots)===1?'':'s'} owned`:`Research needs ${requirements.map(([name,amount])=>`${amount.toLocaleString()} ${name}`).join(' + ')}`}</p>${p.researched?'':`<button type="button" class="upgradeAction" data-project="${type}">Mark research done</button>`}<details class="recipeUnlocks"><summary>Unlock recipes · ${nextIndex} owned</summary>${nextRecipe}</details><label class="field"><span>Recipe to sell with a new slot</span><select data-production="${type}" data-field="recipe">${productionRecipes[type].map((r,i)=>`<option value="${i}" ${Number(p.recipe)===i?'selected':''}>${r[0]}</option>`).join('')}</select></label><p class="tiny" id="slotPriceInfo_${type}"></p><div class="productionStatus" id="productionStatus_${type}"></div><div class="quickActions"><button type="button" class="upgradeAction" id="buySlot_${type}" data-slot="${type}" disabled>Record slot purchase</button><button type="button" class="upgradeAction" data-add-slot="${type}" ${p.researched?'':'disabled'}>+ Add owned slot</button></div><details class="productionSettings" data-settings-type="${type}" ${p.settingsOpen?'open':''}><summary>Settings and price overrides</summary>${p.researched?'':`<div class="ingredients">${stock}</div>`}<label class="field"><span>Slots owned</span><input type="number" inputmode="numeric" min="0" max="10" step="1" data-production="${type}" data-field="slots" value="${p.slots??0}"></label><label class="field"><span>Next slot price override</span><input type="text" inputmode="decimal" data-production="${type}" data-field="price" value="${p.price??''}" placeholder="${positive(slotCost)?`Suggested: ${compact(slotCost)}`:'Read from game'}"></label><label class="field"><span>Highest recipe unlocked</span><select data-production="${type}" data-field="recipeOwned"><option value="0" ${nextIndex===0?'selected':''}>None</option>${productionRecipes[type].map((r,i)=>`<option value="${i+1}" ${nextIndex===i+1?'selected':''}>${r[0]}</option>`).join('')}</select></label>${next?`<label class="field"><span>Next recipe price override</span><input type="text" inputmode="decimal" data-production="${type}" data-field="recipePrice" value="${p.recipePrice}" placeholder="Reference: ${compact(recipeUnlockCosts[type][nextIndex])}"></label>`:''}<div class="fields" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px"><label class="field"><span>Production speed ×</span><input type="number" min="0.001" step="any" data-production="${type}" data-field="speed" value="${p.speed??1}"></label><label class="field"><span>Output sale value ×</span><input type="number" min="0.001" step="any" data-production="${type}" data-field="value" value="${p.value??1}"></label></div><div class="ingredients">${inputs}</div></details><div class="cardLines"><div class="lineHeader"><strong>Running recipes</strong><button type="button" class="reset" data-add-line="${type}">+ Add ${type==='smelter'?'smelting':'crafting'} line</button></div><div id="activeLines_${type}"></div></div></div>`;
     }).join('');
     renderLines();
   }
-  const freeSlots=(type,p,model)=>{const assigned=model.lines.filter(line=>line.type===type).reduce((sum,line)=>sum+Number(line.slots||0),0);return assigned>0?Math.max(0,Number(p.slots)-assigned):0};
+  const freeSlots=(type,p,model)=>{const assigned=model.lines.filter(line=>line.type===type).reduce((sum,line)=>sum+Number(line.slots||0),0);return Math.max(0,Number(p.slots)-assigned)};
   function estimateOutput(type,p,index){
     const recipe=productionRecipes[type][index];if(!recipe)return null;
     const [name,sale,seconds,ingredients]=recipe,speed=num(p.speed),value=num(p.value);
@@ -116,7 +117,7 @@
   }
   function recipeCandidate(type,model,budget){
     const p=model[type],index=Number(p.recipeOwned),recipe=productionRecipes[type][index];
-    if(!p.researched||!recipe||Number(p.recipe)!==index)return null;
+    if(!p.researched||!recipe)return null;
     const output=estimateOutput(type,p,index),cost=recipeCostFor(type,p),needsSlot=freeSlots(type,p,model)===0;
     const slotPrice=needsSlot?slotCostFor(type,p,model.preferredVendor):0,pathCost=cost+slotPrice;
     if(!output||!positive(cost)||!positive(pathCost))return null;
@@ -147,10 +148,31 @@
     const valueGain=cycles*margin;
     return {k:'slot',type,slots,cost:price,valueGain,gain:cycles,score:valueGain/price,affordable:true,name};
   }
+  function projectCandidate(type,model,budget){
+    const p=model[type]; if(p.researched||(type==='crafter'&&!model.smelter.researched))return null;
+    if(!productionRequirements[type].every(([item,need])=>parseCash(p.stock?.[item]||'')>=need))return null;
+    const output=estimateOutput(type,p,0),cost=Number(p.recipeOwned)>0?0:recipeCostFor(type,p);
+    if(!output||!Number.isFinite(cost)||cost>budget)return null;
+    return {k:'project',type,name:output.name,cost:0,pathCost:cost,valueGain:output.valueGain,gain:output.cycles,score:output.valueGain/Math.max(1,cost),affordable:true};
+  }
+  function telescopeCandidate(count,tel,budget,unlockMul,global){
+    if(count>=names.length||count!==4+tel*3||!telescopeMaterials[tel+1])return null;
+    const i=count, pathCost=unlock[i]*unlockMul;
+    const gain=Math.min(.25*global.m,global.s*5*global.c*1000/(7.2*distance[i]));
+    const valueGain=gain*oreValue[i];
+    if(!positive(pathCost)||!positive(valueGain)||pathCost>budget)return null;
+    const requirements=telescopeMaterials[tel+1].split(' + ').map(part=>{const m=part.match(/^([\d,]+) (.+)$/);return [m[2].replace(/(Bars|Nails|Hammers|Circuits|Lasers|Panels|Torches|Batteries|Scanners|Computers|Modules|Towers|Motors|Alloys)$/,v=>v==='Batteries'?'Battery':v.slice(0,-1)),Number(m[1].replace(/,/g,''))]});
+    const values=new Map(Object.values(productionRecipes).flat().map(r=>[r[0],r[1]]));
+    const oreNames=['Copper','Iron','Lead','Silicon','Aluminum','Silver','Gold','Diamond','Platinum','Titanium','Iridium','Palladium','Osmium','Rhodium','Inerton','Quadium','Scrith'];
+    oreNames.forEach((name,j)=>values.set(name,Object.values(prices)[j]));
+    const unknown= requirements.some(([name])=>!values.has(name));
+    const materialCost=requirements.reduce((sum,[name,n])=>sum+n*(values.get(name)||0),0);
+    return {k:'telescope',i,research:tel+1,cost:0,pathCost,materialCost,unknown,requirements,gain,valueGain,score:valueGain/(pathCost+materialCost),affordable:true};
+  }
   function forecastChoices(model){
     const picks=[],{planets,production:prod,count,budget,batch,mul,unlockMul,global,tel}=model;
     for(const type of ['smelter','crafter']){
-      const p=prod[type],recipe=recipeCandidate(type,prod,budget);if(recipe)picks.push(recipe);
+      const project=projectCandidate(type,prod,budget);if(project)picks.push(project);const p=prod[type],recipe=recipeCandidate(type,prod,budget);if(recipe)picks.push(recipe);
       if(!p.researched||Number(p.slots)<1||Number(p.slots)>=10||Number(p.recipe)>=Number(p.recipeOwned)||freeSlots(type,p,prod)>0)continue;
       const output=estimateOutput(type,p,Number(p.recipe)),cost=slotCostFor(type,p,prod.preferredVendor);
       if(output&&positive(cost))picks.push({k:'slot',type,slots:Number(p.slots),cost,gain:output.cycles,valueGain:output.valueGain,score:output.valueGain/cost,affordable:cost<=budget,name:output.name});
@@ -172,12 +194,15 @@
       const carried=stats.s*stats.c*1000/(7.2*distance[i]),gain=Math.min(stats.m,carried),valueGain=gain*oreValue[i];
       if(positive(cost)&&positive(gain))picks.push({i,k:'unlock',level:1,cost,gain,valueGain,score:valueGain/cost,affordable:cost<=budget,balanced:carried>=stats.m});
     }
+    const research=telescopeCandidate(count,tel,budget,unlockMul,global);if(research)picks.push(research);
     return picks.filter(x=>x.affordable).sort((a,b)=>b.score-a.score||b.valueGain-a.valueGain);
   }
   function applyForecast(x,model){
     model.budget-=x.cost;
-    if(x.k==='recipe'){model.production[x.type].recipeOwned=x.index+1;model.production[x.type].recipePrice=''}
-    else if(x.k==='slot'){const p=model.production[x.type];p.slots=Number(p.slots)+1;p.price='';p.supply={}}
+    if(x.k==='telescope'){model.tel=x.research;}
+    else if(x.k==='project'){const p=model.production[x.type];p.researched=true;p.slots=Math.max(1,Number(p.slots));p.recipe=0;}
+    else if(x.k==='recipe'){const p=model.production[x.type];p.recipeOwned=x.index+1;p.recipe=x.index;p.recipePrice='';if(!x.needsSlot)model.production.lines.push({type:x.type,recipe:x.index,slots:1})}
+    else if(x.k==='slot'){const p=model.production[x.type];p.slots=Number(p.slots)+1;p.price='';model.production.lines.push({type:x.type,recipe:Number(p.recipe),slots:1});for(const [name,[amount]] of Object.entries(productionRecipes[x.type][Number(p.recipe)][3]))p.supply[name]=String(Math.max(0,parseCash(p.supply[name]||'0')-amount*x.gain))}
     else if(x.k==='unlock'){model.planets[x.i]={m:'1',s:'1',c:'1'};model.count++}
     else{const p=model.planets[x.i],old=num(p[x.k]),key='actual'+x.k.toUpperCase(),displayed=num(p[key]);if(positive(displayed))p[key]=String(displayed*level(x.k,x.level)/level(x.k,old));p[x.k]=String(x.level)}
   }
@@ -211,7 +236,7 @@
       if(canSee&&tel<14)expansion+=`<p class="tiny">Later: Telescope ${tel+1} reveals planets ${visible+1}–${Math.min(visible+3,46)}. Reference materials: ${telescopeMaterials[tel+1]} (verify in game).</p>`;
     }else expansion='<div class="note">Planet 46 and later need more reliable distance estimates before they can be ranked. Use the in-game Telescope and bottleneck indicators for further expansion.</div>';
     $('expansion').innerHTML=expansion;
-    const picks=[];for(const type of ['smelter','crafter']){const slot=productionCandidate(type,budget),recipe=recipeCandidate(type,production,budget);if(slot)picks.push(slot);if(recipe)picks.push(recipe)}let completed=0,ores={};
+    const picks=[];for(const type of ['smelter','crafter']){const project=projectCandidate(type,production,budget);if(project)picks.push(project);const slot=productionCandidate(type,budget),recipe=recipeCandidate(type,production,budget);if(slot)picks.push(slot);if(recipe)picks.push(recipe)}let completed=0,ores={};
     for(let i=0;i<count;i++){
       const v=data[i]||{}, lv={m:num(v.m),s:num(v.s),c:num(v.c)};
       const badge=$('gain_'+i),stateLabel=$('state_'+i);
@@ -238,6 +263,7 @@
       const transport=stats.s*stats.c*1000/(7.2*distance[i]),gain=Math.min(stats.m,transport),valueGain=gain*oreValue[i];
       if(positive(cost)&&positive(gain))picks.push({i,k:'unlock',level:1,cost,gain,valueGain,score:valueGain/cost,affordable:cost<=budget,balanced:transport>=stats.m});
     }
+    const research=telescopeCandidate(count,tel,budget,unlockMul,global);if(research)picks.push(research);
     picks.sort((a,b)=>b.score-a.score||b.valueGain-a.valueGain);
     const affordable=picks.filter(x=>x.affordable);
     affordable.forEach(x=>actionable.set(purchaseKey(x),x));
@@ -245,24 +271,26 @@
     if(!completed&&picks.length===0){$('galaxyResults').innerHTML=header+'<div class="note">Enter the three current levels on your planets to compare upgrades. Telescope research is shown above when the next group is hidden.</div>';return}
     if(!affordable.length){$('galaxyResults').innerHTML=header+`<div class="note">${budgetText?'No income path fits that budget.':'No single purchase increases delivered value now. Check planet levels or production inputs.'}</div>`;return}
     const model={planets:JSON.parse(JSON.stringify(data)),production:JSON.parse(JSON.stringify(production)),count,budget,batch,mul,unlockMul,global,tel};
-    const plan=[];let pendingSlot=null;
+    const plan=[];let pendingSlot=null,pendingPlanet=false;
     for(let j=0;j<Number($('steps').value);j++){
       const options=j===0?affordable:forecastChoices(model);
-      const x=pendingSlot?options.find(choice=>choice.k==='slot'&&choice.type===pendingSlot):options[0];
-      if(!x)break;plan.push(x);pendingSlot=x.k==='recipe'&&x.needsSlot?x.type:null;applyForecast(x,model);
+      const x=pendingPlanet?options.find(choice=>choice.k==='unlock'):pendingSlot?options.find(choice=>choice.k==='slot'&&choice.type===pendingSlot):options[0];
+      if(!x)break;plan.push(x);pendingPlanet=x.k==='telescope';pendingSlot=x.k==='recipe'&&x.needsSlot?x.type:null;applyForecast(x,model);
     }
     materialSummary(ores,plan);
     const labels={m:'Mining',s:'Ship speed',c:'Cargo'};
     $('galaxyResults').innerHTML=header+plan.map((x,j)=>{
-      const productionPick=x.k==='slot'||x.k==='recipe';
-      const title=x.k==='recipe'?`Unlock ${x.name} recipe`:x.k==='slot'?`Buy ${x.type} slot for ${x.name}`:x.k==='unlock'?`Unlock ${x.i+1} · ${names[x.i]}`:`${x.i+1} · ${names[x.i]} — ${labels[x.k]} ${x.from} → ${x.level}`;
-      const price=x.k==='recipe'?`Recipe ${compact(x.cost)}${x.needsSlot?` · then slot ${compact(x.pathCost-x.cost)}`:''}`:`Price ${compact(x.cost)}`;
-      return `<div class="pick ${j===0?'best':'futureStep'}"><div class="rankItem">${productionPick?'<span class="planetThumb" style="display:grid;place-items:center;font-size:24px" aria-hidden="true">⚙</span>':`<img class="planetThumb" src="${(x.i+1)<=5?"./assets/"+(x.i+1)+".png":"./assets/planet-placeholder.svg"}" alt="" loading="lazy">`}<div class="rankBody"><strong>${j+1}. ${title}</strong><small>${price} · +${compact(x.valueGain)} ${productionPick?'net ':''}base value/s${x.k==='recipe'?' once producing':''}</small><div class="badges"><span>${compact(x.score)} value/s per $${x.k==='recipe'&&x.needsSlot?' for both purchases':''}</span>${x.k==='unlock'?'<span>New planet</span>':''}${x.k==='recipe'?'<span>Recipe path</span>':''}${x.k==='slot'?'<span>Production slot</span>':''}</div></div></div>${j===0?`<div class="rankActions"><span class="tiny">${x.k==='recipe'&&x.needsSlot?'First buy the recipe; the slot follows':x.k==='unlock'?'One planet':x.k==='slot'?'One slot':`×${x.quantity} levels`}</span><button type="button" class="upgradeAction" data-purchase="${purchaseKey(x)}">${x.k==='recipe'?'Record recipe unlock':x.k==='slot'?'Record slot purchase':x.k==='unlock'?'Mark unlocked':`Upgrade ×${x.quantity}`}</button></div>`:''}</div>`
+      const productionPick=x.k==='slot'||x.k==='recipe'||x.k==='project';
+      const title=x.k==='telescope'?`Research Telescope ${x.research}`:x.k==='project'?`Research ${x.type} (first slot)`:x.k==='recipe'?`Unlock ${x.name} recipe`:x.k==='slot'?`Buy ${x.type} slot for ${x.name}`:x.k==='unlock'?`Unlock ${x.i+1} · ${names[x.i]}`:`${x.i+1} · ${names[x.i]} — ${labels[x.k]} ${x.from} → ${x.level}`;
+      const price=x.k==='telescope'?`${telescopeMaterials[x.research]} · then planet ${compact(x.pathCost)}${x.unknown?' · partial material valuation':''}`:x.k==='project'?`Research materials · recipe path ${compact(x.pathCost)}`:x.k==='recipe'?`Recipe ${compact(x.cost)}${x.needsSlot?` · then slot ${compact(x.pathCost-x.cost)}`:''}`:`Price ${compact(x.cost)}`;
+      return `<div class="pick ${j===0?'best':'futureStep'}"><div class="rankItem">${productionPick?'<span class="planetThumb" style="display:grid;place-items:center;font-size:24px" aria-hidden="true">⚙</span>':`<img class="planetThumb" src="${(x.i+1)<=5?"./assets/"+(x.i+1)+".png":"./assets/planet-placeholder.svg"}" alt="" loading="lazy">`}<div class="rankBody"><strong>${j+1}. ${title}</strong><small>${price} · +${compact(x.valueGain)} ${productionPick?'net ':''}base value/s${x.k==='telescope'?' after buying planet (stock not checked)':x.k==='recipe'?' once producing':''}</small><div class="badges"><span>${compact(x.score)} value/s per $${x.k==='recipe'&&x.needsSlot?' for both purchases':''}</span>${x.k==='unlock'?'<span>New planet</span>':''}${x.k==='recipe'?'<span>Recipe path</span>':''}${x.k==='slot'?'<span>Production slot</span>':''}</div></div></div>${j===0?`<div class="rankActions"><span class="tiny">${x.k==='telescope'?'Verify research materials in game':x.k==='project'?'Research project':x.k==='recipe'&&x.needsSlot?'First buy the recipe; the slot follows':x.k==='unlock'?'One planet':x.k==='slot'?'One slot':`×${x.quantity} levels`}</span><button type="button" class="upgradeAction" data-purchase="${purchaseKey(x)}">${x.k==='telescope'||x.k==='project'?'Mark researched':x.k==='recipe'?'Record recipe unlock':x.k==='slot'?'Record slot purchase':x.k==='unlock'?'Mark unlocked':`Upgrade ×${x.quantity}`}</button></div>`:''}</div>`
     }).join('')+(plan.length<Number($('steps').value)?'<p class="tiny">Further steps need more cash, research, planet levels, or production details.</p>':'');
   }
   $('planetRows').addEventListener('input',e=>{const input=e.target;if(!input.matches('[data-planet][data-key]'))return;const i=Number(input.dataset.planet),key=input.dataset.key;data[i]??={};data[i][key]=input.value;recalc()});
   function confirmPurchase(key){
     const x=actionable.get(key);if(!x)return;
+    if(x.k==='telescope'){confirmResearch(x.research);return;}
+    if(x.k==='project'){const p=production[x.type];p.researched=true;p.slots=Math.max(1,Number(p.slots));p.recipe=0;renderProduction();recalc();return}
     if(x.k==='recipe'){confirmRecipe(x.type);return}
     const budgetText=$('budget').value.trim();
     if(x.k==='slot'){
@@ -288,7 +316,7 @@
   function confirmRecipe(type){
     const p=production[type],index=Number(p.recipeOwned),recipe=productionRecipes[type][index],cost=nextRecipePrice(type),budgetText=$('budget').value.trim(),budget=budgetText?parseCash(budgetText):Infinity;
     if(!p.researched||!recipe||!positive(cost)||cost>budget)return;
-    p.recipeOwned=index+1;p.recipePrice='';lastAction=`Recorded ${recipe[0]} recipe unlock for ${compact(cost)}. The next recipe price is now shown.`;
+    p.recipeOwned=index+1;p.recipe=index;p.recipePrice='';lastAction=`Recorded ${recipe[0]} recipe unlock for ${compact(cost)}. The next recipe price is now shown.`;
     if(budgetText){$('budget').value=String(Math.max(0,budget-cost));lastAction+=` Estimated remaining cash: ${compact(parseCash($('budget').value))}.`}
     renderProduction();renderLines();recalc();
   }
@@ -298,7 +326,7 @@
   $('productionGrid').addEventListener('toggle',e=>{const detail=e.target;if(detail instanceof HTMLDetailsElement&&detail.dataset.settingsType)production[detail.dataset.settingsType].settingsOpen=detail.open},true);
   $('preferredVendor').addEventListener('change',e=>{production.preferredVendor=e.target.checked;renderProduction();recalc()});
   $('productionGrid').addEventListener('input',e=>{const input=e.target;if(!(input instanceof HTMLElement)||input.dataset.line===undefined)return;const line=production.lines[Number(input.dataset.line)];if(!line)return;line[input.dataset.lineField]=input.value;recalc()});
-  $('productionGrid').addEventListener('click',e=>{const button=e.target instanceof Element?e.target.closest('button[data-add-line],button[data-remove-line]'):null;if(!button)return;if(button.dataset.addLine)production.lines.push({type:button.dataset.addLine,recipe:0,slots:1});else production.lines.splice(Number(button.dataset.removeLine),1);renderLines();recalc()});
+  $('productionGrid').addEventListener('click',e=>{const button=e.target instanceof Element?e.target.closest('button[data-add-line],button[data-remove-line],button[data-add-slot]'):null;if(!button)return;if(button.dataset.addSlot){const p=production[button.dataset.addSlot];if(p.researched&&Number(p.slots)<10){p.slots=Number(p.slots)+1;p.price='';renderProduction();recalc()}return}if(button.dataset.addLine)production.lines.push({type:button.dataset.addLine,recipe:0,slots:1});else production.lines.splice(Number(button.dataset.removeLine),1);renderLines();recalc()});
   $('swapSides').addEventListener('click',()=>{layoutSide=layoutSide==='left'?'right':'left';renderLayout();save()});
   document.addEventListener('wheel',e=>{const input=e.target;if(input instanceof HTMLInputElement&&input.type==='number'&&document.activeElement===input)input.blur()},{passive:true});
   $('fillOnes').addEventListener('click',()=>{for(let i=0;i<Number(owned.value);i++){data[i]??={};for(const k of ['m','s','c'])if(data[i][k]===undefined||data[i][k]==='')data[i][k]='1'}rows()});
