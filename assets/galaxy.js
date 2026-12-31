@@ -100,10 +100,10 @@
     const byProduct=new Map(Object.values(productionRecipes).flat().map(recipe=>[recipe[0],recipe]));
     const locks=new Map();
     for(const [i,x] of plan.entries()){
-      if(x.k==='telescope'){const seen=new Set();function markResearch(name){if(seen.has(name))return;seen.add(name);if(!locks.has(name))locks.set(name,[]);locks.get(name).push(i+1);namesUsed.add(name);const r=byProduct.get(name);if(r)Object.keys(r[3]).forEach(markResearch)}x.requirements.forEach(([name])=>markResearch(name));continue;}
+      if(x.k==='telescope'){const seen=new Set();function markResearch(name){if(seen.has(name))return;seen.add(name);if(!locks.has(name))locks.set(name,[]);locks.get(name).push(x.planNumber||i+1);namesUsed.add(name);const r=byProduct.get(name);if(r)Object.keys(r[3]).forEach(markResearch)}x.requirements.forEach(([name])=>markResearch(name));continue;}
       if(x.k!=='recipe'&&x.k!=='slot'&&x.k!=='project'&&x.k!=='assign')continue;
       const recipe=productionRecipes[x.type]?.find(r=>r[0]===x.name);if(!recipe)continue;
-      const seen=new Set();function mark(name){if(seen.has(name))return;seen.add(name);if(!locks.has(name))locks.set(name,[]);locks.get(name).push(i+1);namesUsed.add(name);const r=byProduct.get(name);if(r)Object.keys(r[3]).forEach(mark)}
+      const seen=new Set();function mark(name){if(seen.has(name))return;seen.add(name);if(!locks.has(name))locks.set(name,[]);locks.get(name).push(x.planNumber||i+1);namesUsed.add(name);const r=byProduct.get(name);if(r)Object.keys(r[3]).forEach(mark)}
       Object.keys(recipe[3]).forEach(mark);
       if(x.k==='project')productionRequirements[x.type].forEach(([name])=>mark(name));
     }
@@ -120,8 +120,9 @@
       const advice=sell?'Auto-sell 100%':`Keep 100% · auto-sell off${excess>0?' (surplus accumulates)':''}`;
       const status=sell?positive(rate)?'Auto-sell':'Auto-sell when produced':steps.length?`Keep · step ${steps.join(', ')}`:'Keep · recipe';
       const lock=steps.length?`<span class="materialLock" title="Reserved for purchase steps ${steps.join(', ')}">🔒 ${steps.join(',')}</span>`:'';
-      const css=`materialItem ${sell?'sell':steps.length?'locked':''}`;
-      return {tier:tier.type,compact:`<span class="${css}"><b>${name}</b><small class="materialCompact">${status}</small>${lock}</span>`,detail:`<div class="${css}">${lock}<b>${name}</b><small class="materialDetail">Sale price ${compact(sale)} each · ${compact(rate)}/s · est. selling income ${compact(sell?rate*sale:0)}/s</small><small class="materialDetail">${positive(rate)?advice:'Not producing · '+advice}</small></div>`};
+      const css=`materialItem ${sell?'sell':steps.length?'locked':'recipeKeep'}`;
+      const icon=`<span class="materialStateIcon" aria-hidden="true">${sell?'↗':steps.length?'🔒':'⚙'}</span>`;
+      return {tier:tier.type,compact:`<span class="${css}" title="${status}">${icon}<b>${name}</b><small class="materialCompact">${status}</small>${lock}</span>`,detail:`<div class="${css}">${icon}${lock}<b>${name}</b><small class="materialDetail">Sale price ${compact(sale)} each · ${compact(rate)}/s · est. selling income ${compact(sell?rate*sale:0)}/s</small><small class="materialDetail">${positive(rate)?advice:'Not producing · '+advice}</small></div>`};
     }));
     $('materialSummary').innerHTML=tiers.map(tier=>{
       const visible=items.filter(item=>item.tier===tier.type),idle=idleByType[tier.type];
@@ -434,12 +435,13 @@
     picks.sort((a,b)=>b.score-a.score||b.valueGain-a.valueGain);
     const affordable=picks.filter(x=>x.affordable&&requirementsReady(x,count,production));
     if(!frozen)affordable.forEach(x=>actionable.set(purchaseKey(x),x));
-    materialSummary(ores,frozen?.plan||[]);
+    materialSummary(ores,frozen?frozen.plan.filter(x=>!recordedIn(x,currentPlanView())):[]);
     if(frozen){updateCombinedControls();return}
     const header=`<p class="tiny">${completed} of ${count} owned planets ready · ${affordable.length} affordable choices</p>`;
     if(!completed&&picks.length===0){$('galaxyResults').innerHTML=header+'<div class="note">Enter the three current levels on your planets to compare upgrades. Telescope research is shown above when the next group is hidden.</div>';return}
     if(!affordable.length){$('galaxyResults').innerHTML=header+`<div class="note">${budgetText?'No income path fits that budget.':'No single purchase increases delivered value now. Check planet levels or production inputs.'}</div>`;return}
     const model={planets:JSON.parse(JSON.stringify(data)),production:JSON.parse(JSON.stringify(production)),count,budget,batch,mul,unlockMul,global,tel};
+    const initialModel=JSON.parse(JSON.stringify(model));
     const plan=[];let pendingSlot=null,pendingPlanet=false;
     for(let j=0;j<stepsCount();j++){
       const options=j===0?affordable:forecastChoices(model);
@@ -447,7 +449,30 @@
       const x=pendingSlot&&!forced?null:forced||options[0];
       if(!x)break;
       if(pendingSlot&&forced){x.pathAlreadyCounted=true;x.valueGain=0;x.score=0}
-      plan.push(x);pendingPlanet=x.k==='telescope';pendingSlot=x.k==='recipe'&&x.needsSlot?{type:x.type,index:x.index}:null;applyForecast(x,model);
+      x.planNumber=j+1;plan.push(x);pendingPlanet=x.k==='telescope';pendingSlot=x.k==='recipe'&&x.needsSlot?{type:x.type,index:x.index}:null;applyForecast(x,model);
+    }
+    const visibleMaterials=view=>{
+      const result=new Set();
+      for(const entry of mix.slice(0,view.count))for(const part of entry.split(' '))result.add(oreNamesByCode[part.match(/^[A-Za-z]+/)[0]]);
+      for(const type of ['smelter','crafter'])if(view.production[type].researched)productionRecipes[type].slice(0,Number(view.production[type].recipeOwned)).forEach(recipe=>result.add(recipe[0]));
+      return result;
+    };
+    const stepIngredients=x=>x.k==='telescope'?x.requirements.map(([name])=>name):x.k==='project'?[...productionRequirements[x.type].map(([name])=>name),...Object.keys(productionRecipes[x.type][0][3])]:x.k==='recipe'&&x.needsSlot?[]:['recipe','slot','assign'].includes(x.k)?Object.keys(productionRecipes[x.type][x.index][3]):[];
+    const reservedLater=steps=>{
+      const reserved=new Set(),byOutput=new Map(Object.values(productionRecipes).flat().map(recipe=>[recipe[0],recipe]));
+      const include=name=>{if(reserved.has(name))return;reserved.add(name);const recipe=byOutput.get(name);if(recipe)Object.keys(recipe[3]).forEach(include)};
+      for(const step of steps)stepIngredients(step).forEach(include);
+      return reserved;
+    };
+    const sequence=initialModel;
+    for(let j=0;j<plan.length;j++){
+      const x=plan[j],beforeVisible=visibleMaterials(sequence),beforeUsed=new Set();spareRates(sequence,-1,beforeUsed);
+      const off=[...new Set(stepIngredients(x))].filter(name=>beforeVisible.has(name)&&!beforeUsed.has(name));
+      applyForecast(x,sequence);
+      const afterVisible=visibleMaterials(sequence),afterUsed=new Set();spareRates(sequence,-1,afterUsed);
+      const future=reservedLater(plan.slice(j+1));
+      const on=[...new Set([...beforeUsed].filter(name=>!afterUsed.has(name)),...off.filter(name=>!afterUsed.has(name)),...[...afterVisible].filter(name=>!beforeVisible.has(name)&&!afterUsed.has(name)))].filter(name=>afterVisible.has(name)&&!future.has(name));
+      x.autoSellSteps={off,on};
     }
     materialSummary(ores,plan);
     // A future ship or cargo level may have no gain until earlier mining is bought.
@@ -477,6 +502,11 @@
       const pair=colors[x.k]||colors.m;
       return `--step-border:${pair[alternate?1:0]};--step-bg:${alternate?'#182235':'#102c35'}`;
     };
+    const renderAutoSell=(x,number)=>{
+      const changes=x.autoSellSteps;if(!changes?.off.length&&!changes?.on.length)return '';
+      const afterLabel=['project','recipe','slot'].includes(x.k)?'After selecting the recommended recipe':'After';
+      return `<div class="autoSellReminder"><strong>Auto-sell substeps · plan step ${number}</strong>${changes.off.length?`<span>Before: turn OFF auto-sell for ${changes.off.join(', ')}.</span>`:''}${changes.on.length?`<span>${afterLabel}: turn ON auto-sell for ${changes.on.join(', ')}.</span>`:''}</div>`;
+    };
     const renderItem=(x,j,style)=>{
       const direct=affordable.find(a=>purchaseKey(a)===purchaseKey(x))||independentlyAvailable(x);
       if(direct)actionable.set(purchaseKey(x),direct);
@@ -486,7 +516,7 @@
       const outcome=x.pathAlreadyCounted?'Completes the recipe path above; income was counted there':`+${compact(x.valueGain)} ${productionPick?'net ':''}base value/s${j>0?' projected after earlier steps':''}${x.k==='telescope'?' after buying planet (stock not checked)':x.k==='recipe'?' once producing':''}`;
       const scoreLabel=x.pathAlreadyCounted?'Recipe and slot scored together above':x.k==='assign'?'No purchase · recipe change':`${compact(x.score)} value/s per $${x.k==='recipe'&&x.needsSlot?' for both purchases':''}`;
       const direction=x.k==='recipe'&&!x.needsSlot&&x.line>=0?`Unlock, then select on ${x.type} line ${lineNumber(model.production.lines,x.type,x.line)}`:x.k==='project'?`Select ${x.name} on ${x.type} line 1 after research`:x.k==='slot'?`One slot · select ${x.name} on ${x.type} line ${x.slots+1}`:x.k==='telescope'?'Verify research materials in game':x.k==='recipe'&&x.needsSlot?'First buy the recipe; the slot follows':x.k==='unlock'?'One planet':x.k==='assign'?'Change line recipe':`×${x.quantity} levels`;
-      return `<div class="pick planPick ${j===0?'best':'futureStep'}" style="${style}"><div class="rankItem">${productionPick?'<span class="planetThumb" style="display:grid;place-items:center;font-size:24px" aria-hidden="true">⚙</span>':`<img class="planetThumb" src="${(x.i+1)<=5?"./assets/"+(x.i+1)+".png":"./assets/planet-placeholder.svg"}" alt="" loading="lazy">`}<div class="rankBody"><strong>${combined?'':`${j+1}. `}${title}</strong><small>${price} · ${outcome}</small><div class="badges"><span>${scoreLabel}</span>${x.k==='unlock'?'<span>New planet</span>':''}${x.k==='recipe'?'<span>Recipe path</span>':''}${x.k==='slot'?'<span>Production slot</span>':''}</div></div></div><div class="rankActions"><span class="tiny">${direction}</span><button type="button" class="upgradeAction" data-purchase="${purchaseKey(x)}" ${direct?'':'disabled title="Requires earlier purchases or more cash"'}>${x.k==='telescope'||x.k==='project'?'Mark researched':x.k==='recipe'?'Record recipe unlock':x.k==='slot'?'Unlock slot':x.k==='assign'?'Select recipe':x.k==='unlock'?'Mark unlocked':`Upgrade ×${x.quantity}`}</button>${direct?'':'<small>Requires earlier purchases</small>'}</div></div>`;
+      return `<div class="pick planPick ${j===0?'best':'futureStep'}" style="${style}"><div class="rankItem">${productionPick?'<span class="planetThumb" style="display:grid;place-items:center;font-size:24px" aria-hidden="true">⚙</span>':`<img class="planetThumb" src="${(x.i+1)<=5?"./assets/"+(x.i+1)+".png":"./assets/planet-placeholder.svg"}" alt="" loading="lazy">`}<div class="rankBody"><strong>${combined?'':`${j+1}. `}${title}</strong><small>${price} · ${outcome}</small><div class="badges"><span>${scoreLabel}</span>${x.k==='unlock'?'<span>New planet</span>':''}${x.k==='recipe'?'<span>Recipe path</span>':''}${x.k==='slot'?'<span>Production slot</span>':''}</div>${combined?'':renderAutoSell(x,j+1)}</div></div><div class="rankActions"><span class="tiny">${direction}</span><button type="button" class="upgradeAction" data-purchase="${purchaseKey(x)}" ${direct?'':'disabled title="Requires earlier purchases or more cash"'}>${x.k==='telescope'||x.k==='project'?'Mark researched':x.k==='recipe'?'Record recipe unlock':x.k==='slot'?'Unlock slot':x.k==='assign'?'Select recipe':x.k==='unlock'?'Mark unlocked':`Upgrade ×${x.quantity}`}</button>${direct?'':'<small>Requires earlier purchases</small>'}</div></div>`;
     };
     let priorPlanet=null,alternate=false;
     const renderedGroups=groups.map((group,groupIndex)=>{
@@ -501,7 +531,7 @@
       const icon=planetStep(x)?`<img class="planetThumb" src="${(x.i+1)<=5?"./assets/"+(x.i+1)+".png":"./assets/planet-placeholder.svg"}" alt="" loading="lazy">`:'<span class="planetThumb" aria-hidden="true">⚙</span>';
       const details=group.map(item=>renderItem(item.x,item.j,style)).join('');
       const groupButton=['m','s','c'].includes(x.k)?`<button type="button" class="upgradeAction groupUpgrade" data-upgrade-group="${groupIndex}">Upgrade all · ${compact(totalCost)}</button>`:`<button type="button" class="upgradeAction groupUpgrade" data-purchase="${purchaseKey(x)}">${x.k==='telescope'||x.k==='project'?'Mark researched':x.k==='recipe'?'Record recipe unlock':x.k==='slot'?'Unlock slot':x.k==='assign'?'Select recipe':'Mark unlocked'}</button>`;
-      return `<div class="combinedGroup" style="${style}"><details class="combinedPick ${start===0?'best':'futureStep'}"><summary><div class="rankItem">${icon}<div class="rankBody"><strong>${groupTitle}</strong>${levels}<small>Cash ${compact(totalCost)} · +${compact(totalGain)} base value/s projected</small></div></div></summary><div class="combinedSteps">${details}</div></details>${groupButton}</div>`;
+      return `<div class="combinedGroup" style="${style}"><details class="combinedPick ${start===0?'best':'futureStep'}"><summary><div class="rankItem">${icon}<div class="rankBody"><strong>${groupTitle}</strong>${levels}<small>Cash ${compact(totalCost)} · +${compact(totalGain)} base value/s projected</small></div></div></summary>${group.map(item=>renderAutoSell(item.x,item.j+1)).join('')}<div class="combinedSteps">${details}</div></details>${groupButton}</div>`;
     });
     let rendered='';
     if(combined){let activePlanet=null,productionSection=false;for(let i=0;i<groups.length;i++){
@@ -603,7 +633,7 @@
     if(combinedSnapshot){
       rows(false);
       const rawProduction={...production,lines:[]},global={m:num($('globalMine').value),s:num($('globalSpeed').value),c:num($('globalCargo').value)};
-      materialSummary(spareRates({planets:data,production:rawProduction,count:Number(owned.value),global}),combinedSnapshot.plan);
+      materialSummary(spareRates({planets:data,production:rawProduction,count:Number(owned.value),global}),combinedSnapshot.plan.filter(x=>!recordedIn(x,currentPlanView())));
       updateCombinedControls();
     }
     else rows();

@@ -1,10 +1,10 @@
-# Planet Balance — Idle Planet Miner calculator v1.5.13
+# Planet Balance — Idle Planet Miner calculator v1.5.14
 
-App version: **1.5.13**. Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
+App version: **1.5.14**. Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
 
 ## Production
 
-The floating material list starts collapsed and closes after focus leaves it. Its three horizontal rows show raw ore, smelted bars, and crafted items in unlock order; each row scrolls sideways when it grows wider than the screen. Its compact view always shows every unlocked ore and unlocked production recipe by name, including those with zero current output, with Auto-sell or Keep status, including reserved purchase steps. Expand it for sale price per item, production rate, and estimated gross income.
+The floating material list starts collapsed and closes after focus leaves it. Its three horizontal rows show raw ore, smelted bars, and crafted items in unlock order; each row scrolls sideways when it grows wider than the screen. Its compact view always shows every unlocked ore and unlocked production recipe by name, including those with zero current output, with Auto-sell or Keep status, including reserved purchase steps. Expand it for sale price per item, production rate, and estimated selling income. Green with ↗ means auto-sell, amber with 🔒 means reserved for a plan step, and blue with ⚙ means kept for a running recipe. Planned steps include auto-sell substeps when a purchase or recipe change needs a material kept or releases one for sale.
 
 The Smelter and Crafter cards each have an **Unlock next slot** button with its known price, and an **Unlock next recipe** button with the recipe name and price. Unlocking the first machine grants its first recipe. Each unlocked slot adds one blank production line; select from unlocked recipes on that line. The small × on a line asks for confirmation, then removes that line and its slot. Later slot prices without reliable data show **enter price** until you provide an in-game price in that card's settings. Preferred Vendor changes estimated slot prices.
 
