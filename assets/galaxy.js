@@ -79,7 +79,7 @@
     }
   }
   function materialSummary(ores,plan=[]){
-    const rates={...ores},available={...ores},demand={},namesUsed=new Set(),issues=[],idleLines=[],idleNeeds=new Set();
+    const rates={...ores},available={...ores},demand={},namesUsed=new Set(),issues=[],idleLines=[],idleByType={smelter:{count:0,needs:new Set()},crafter:{count:0,needs:new Set()}};
     for(const type of ['smelter','crafter']){const assigned=production.lines.filter(line=>line.type===type).reduce((sum,line)=>sum+Number(line.slots||0),0);if(assigned>Number(production[type].slots))issues.push(`${type}: ${assigned} assigned, ${production[type].slots} owned`)}
     for(const line of [...production.lines].sort((a,b)=>(a.type==='smelter'?0:1)-(b.type==='smelter'?0:1))){
       const recipe=line.recipe===null||line.recipe===''?null:productionRecipes[line.type]?.[Number(line.recipe)],slots=Number(line.slots),speed=num(production[line.type].speed);
@@ -87,7 +87,7 @@
       const cycles=Math.min(slots*speed/recipe[2],...Object.entries(recipe[3]).map(([name,[amount]])=>(available[name]||0)/amount));
       if(!positive(cycles)){
         const missing=Object.keys(recipe[3]).filter(name=>!positive(available[name]||0));
-        missing.forEach(name=>idleNeeds.add(name));
+        idleByType[line.type].count++;missing.forEach(name=>idleByType[line.type].needs.add(name));
         const ordinal=production.lines.slice(0,production.lines.indexOf(line)+1).filter(item=>item.type===line.type).length;
         idleLines.push(`${line.type} ${ordinal} · ${recipe[0]}: no ${missing.join(' or ')} available from active lines`);
         continue;
@@ -110,22 +110,25 @@
     const saleValues=new Map(Object.values(productionRecipes).flat().map(r=>[r[0],r[1]]));
     Object.entries(oreNamesByCode).forEach(([code,name])=>saleValues.set(name,prices[code]));
     const outputMultiplier=name=>{for(const type of ['smelter','crafter'])if(productionRecipes[type].some(r=>r[0]===name))return positive(num(production[type].value))?num(production[type].value):1;return 1};
-    const unlockedNames=new Set();
-    for(const entry of mix.slice(0,Number(owned.value)))for(const part of entry.split(' '))unlockedNames.add(oreNamesByCode[part.match(/^[A-Za-z]+/)[0]]);
-    for(const type of ['smelter','crafter'])if(production[type].researched)productionRecipes[type].slice(0,Number(production[type].recipeOwned)).forEach(recipe=>unlockedNames.add(recipe[0]));
-    const entries=[...unlockedNames].map(name=>[name,rates[name]||0]).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
-    const items=entries.map(([name,rate])=>{
+    const rawNames=new Set();
+    for(const entry of mix.slice(0,Number(owned.value)))for(const part of entry.split(' '))rawNames.add(oreNamesByCode[part.match(/^[A-Za-z]+/)[0]]);
+    const tiers=[{label:'Raw',type:'raw',names:Object.keys(prices).map(code=>oreNamesByCode[code]).filter(name=>rawNames.has(name))},...['smelter','crafter'].map(type=>({label:type==='smelter'?'Smelted':'Crafted',type,names:production[type].researched?productionRecipes[type].slice(0,Number(production[type].recipeOwned)).map(recipe=>recipe[0]):[]}))];
+    const items=tiers.flatMap(tier=>tier.names.map(name=>{
+      const rate=rates[name]||0;
       const used=demand[name]||0,excess=Math.max(0,rate-used);
       const steps=locks.get(name)||[],sell=steps.length===0&&!namesUsed.has(name),sale=(saleValues.get(name)||0)*outputMultiplier(name);
       const advice=sell?'Auto-sell 100%':`Keep 100% · auto-sell off${excess>0?' (surplus accumulates)':''}`;
       const status=sell?positive(rate)?'Auto-sell':'Auto-sell when produced':steps.length?`Keep · step ${steps.join(', ')}`:'Keep · recipe';
       const lock=steps.length?`<span class="materialLock" title="Reserved for purchase steps ${steps.join(', ')}">🔒 ${steps.join(',')}</span>`:'';
       const css=`materialItem ${sell?'sell':steps.length?'locked':''}`;
-      return {compact:`<span class="${css}"><b>${name}</b><small class="materialCompact">${status}</small>${lock}</span>`,detail:`<div class="${css}">${lock}<b>${name}</b><small class="materialDetail">Sale price ${compact(sale)} each · ${compact(rate)}/s · est. selling income ${compact(sell?rate*sale:0)}/s</small><small class="materialDetail">${positive(rate)?advice:'Not producing · '+advice}</small></div>`};
-    });
-    const empty='<p class="tiny">Enter planet levels or add an active production line to see materials here.</p>';
-    $('materialSummary').innerHTML=(items.length?items.map(item=>item.compact).join(''):empty)+(idleLines.length?`<span class="materialIssue">⚠ ${idleLines.length} idle · need ${[...idleNeeds].join(', ')}</span>`:'');
-    if($('materialDetails'))$('materialDetails').innerHTML=(issues.length?`<p class="note">Check active slots: ${issues.join(' · ')}. Those lines are excluded until their totals match the slots owned.</p>`:'')+(items.length?items.map(item=>item.detail).join(''):empty);
+      return {tier:tier.type,compact:`<span class="${css}"><b>${name}</b><small class="materialCompact">${status}</small>${lock}</span>`,detail:`<div class="${css}">${lock}<b>${name}</b><small class="materialDetail">Sale price ${compact(sale)} each · ${compact(rate)}/s · est. selling income ${compact(sell?rate*sale:0)}/s</small><small class="materialDetail">${positive(rate)?advice:'Not producing · '+advice}</small></div>`};
+    }));
+    $('materialSummary').innerHTML=tiers.map(tier=>{
+      const visible=items.filter(item=>item.tier===tier.type),idle=idleByType[tier.type];
+      const warning=idle?.count?`<span class="materialIssue">⚠ ${idle.count} idle · need ${[...idle.needs].join(', ')}</span>`:'';
+      return `<span class="materialTier"><b class="materialTierLabel">${tier.label}</b><span class="materialTierItems">${visible.length?visible.map(item=>item.compact).join(''):'<small class="tierEmpty">None unlocked</small>'}${warning}</span></span>`;
+    }).join('');
+    if($('materialDetails'))$('materialDetails').innerHTML=(issues.length?`<p class="note">Check active slots: ${issues.join(' · ')}. Those lines are excluded until their totals match the slots owned.</p>`:'')+tiers.map(tier=>`<section class="materialTierDetails"><h3>${tier.label}</h3><div class="materialTierItems">${items.filter(item=>item.tier===tier.type).map(item=>item.detail).join('')||'<span class="tierEmpty">None unlocked</span>'}</div></section>`).join('');
     if($('productionWarnings'))$('productionWarnings').textContent=idleLines.length?`Idle lines — ${idleLines.join('; ')}. A smelter switch is recommended only if the whole production chain earns more; higher-value bars may be worth keeping.`:'';
   }
   function addOwnedSlot(type){
