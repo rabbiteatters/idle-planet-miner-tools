@@ -95,10 +95,8 @@
       rates[recipe[0]]=(rates[recipe[0]]||0)+cycles;available[recipe[0]]=(available[recipe[0]]||0)+cycles;
       for(const [name,[amount]] of Object.entries(recipe[3])){demand[name]=(demand[name]||0)+cycles*amount;available[name]=Math.max(0,(available[name]||0)-cycles*amount);namesUsed.add(name)}
     }
-    for(const type of ['smelter','crafter']){
-
-      for(const line of production.lines.filter(line=>line.type===type&&line.recipe!==null&&line.recipe!==''&&hasRecipe(type,line.recipe))){for(const name of Object.keys(productionRecipes[type][Number(line.recipe)][3]))namesUsed.add(name)}
-    }
+    // An idle line consumes nothing. Its missing ingredients remain auto-sell by default
+    // unless an upcoming plan step explicitly reserves them.
     const byProduct=new Map(Object.values(productionRecipes).flat().map(recipe=>[recipe[0],recipe]));
     const locks=new Map();
     for(const [i,x] of plan.entries()){
@@ -184,7 +182,7 @@
   const lineNumber=(lines,type,index)=>lines.slice(0,index+1).filter(line=>line.type===type).length;
   // Model ore actually delivered by owned planets, then consume ingredients for assigned lines.
   // A supplied spare rate overrides the estimate because it is measured after existing lines.
-  function spareRates(context,excludedLine=-1){
+  function spareRates(context,excludedLine=-1,consumed=null){
     const rates={};
     for(let i=0;i<context.count;i++){
       const v=context.planets[i]||{},lv={m:num(v.m),s:num(v.s),c:num(v.c)};
@@ -201,7 +199,7 @@
       if(!recipe||!positive(speed))return;
       const cycles=Math.min(speed/recipe[2],...Object.entries(recipe[3]).map(([name,[amount]])=>(rates[name]||0)/amount));
       if(!positive(cycles))return;
-      for(const [name,[amount]] of Object.entries(recipe[3]))rates[name]=Math.max(0,(rates[name]||0)-cycles*amount);
+      for(const [name,[amount]] of Object.entries(recipe[3])){consumed?.add(name);rates[name]=Math.max(0,(rates[name]||0)-cycles*amount)}
       rates[recipe[0]]=(rates[recipe[0]]||0)+cycles;
     });
     return rates;
@@ -209,13 +207,9 @@
   const hasRecipeIn=(prod,type,index)=>Number(index)<Number(prod[type].recipeOwned);
   const hasActiveProducer=(prod,name)=>['smelter','crafter'].some(type=>prod[type].researched&&prod.lines.some(line=>line.type===type&&line.recipe!==null&&line.recipe!==''&&hasRecipeIn(prod,type,line.recipe)&&productionRecipes[type][Number(line.recipe)]?.[0]===name));
   function saleRate(context){
-    const rates=spareRates(context);
-    // Auto-sell is 100% or off. Ingredients for active lines must be kept in full.
     const kept=new Set();
-    for(const line of context.production.lines){
-      const recipe=line.recipe===null||line.recipe===''?null:productionRecipes[line.type]?.[Number(line.recipe)];
-      if(recipe&&context.production[line.type].researched&&hasRecipeIn(context.production,line.type,line.recipe))Object.keys(recipe[3]).forEach(name=>kept.add(name));
-    }
+    const rates=spareRates(context,-1,kept);
+    // Auto-sell is 100% or off. Only ingredients actually consumed by running lines are kept.
     return Object.entries(rates).reduce((sum,[name,rate])=>{
       if(kept.has(name))return sum;
       const recipeType=['smelter','crafter'].find(type=>productionRecipes[type].some(recipe=>recipe[0]===name));
