@@ -1,6 +1,6 @@
-# Planet Balance — Idle Planet Miner calculator v1.5.14
+# Planet Balance — Idle Planet Miner calculator v1.5.15
 
-App version: **1.5.14**. Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
+App version: **1.5.15**. Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
 
 ## Production
 
