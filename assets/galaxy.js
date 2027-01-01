@@ -735,22 +735,22 @@
   $('refreshPlan').addEventListener('click',recalc);
   for(const id of fields.filter(x=>x!=='unlocked'&&x!=='batch'&&x!=='steps'))$(id).addEventListener(id==='telescope'?'change':'input',recalc);
   $('numberFormat')?.addEventListener('change',recalc);
-  $('exportCode').addEventListener('click',()=>{
+  $('exportCode').addEventListener('click',async()=>{
     save();const saved=localStorage.getItem('planetGalaxyV2');
     if(!saved){$('transferStatus').textContent='Could not read saved progress in this browser.';return}
     const bytes=new TextEncoder().encode(saved);
     let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);
     $('shareCode').value='PB1.'+btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-    $('transferStatus').textContent='Share code ready. Copy it to your other device.';
-  });
-  $('copyCode').addEventListener('click',async()=>{
-    const code=$('shareCode').value;if(!code){$('transferStatus').textContent='Generate a share code first.';return}
-    try{await navigator.clipboard.writeText(code);$('transferStatus').textContent='Share code copied.'}
-    catch{$('shareCode').select();$('transferStatus').textContent='Select and copy the code above.'}
+    $('transferStatus').textContent='Share code ready.';
+    try{
+      if(!globalThis.navigator?.clipboard?.writeText)throw Error('Clipboard unavailable');
+      await navigator.clipboard.writeText($('shareCode').value);
+      $('transferStatus').textContent='Share code copied. Paste it on your other device.';
+    }catch{$('shareCode').select?.();$('transferStatus').textContent='Code selected. Copy it to your other device.'}
   });
   $('importProgress').addEventListener('click',()=>{
     try{
-      const code=$('importCode').value.trim();if(!/^PB1\.[A-Za-z0-9_-]+$/.test(code)||code.length>150000)throw Error('Invalid or oversized share code.');
+      const code=$('shareCode').value.trim();if(!/^PB1\.[A-Za-z0-9_-]+$/.test(code)||code.length>150000)throw Error('Invalid or oversized share code.');
       const body=code.slice(4).replace(/-/g,'+').replace(/_/g,'/');
       const bytes=Uint8Array.from(atob(body),char=>char.charCodeAt(0));
       const parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));

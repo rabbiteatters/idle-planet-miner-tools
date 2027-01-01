@@ -1,6 +1,6 @@
-# Planet Balance — Idle Planet Miner calculator v1.5.15
+# Planet Balance — Idle Planet Miner calculator v1.5.17
 
-App version: **1.5.15**. Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
+App version: **1.5.17**. Static GitHub Pages site. Copy `index.html` and the `assets/` folder into the root of your existing repository, then commit and push. Progress is stored in your browser under `planetGalaxyV2` for the same site address.
 
 ## Production
 
@@ -14,6 +14,6 @@ The optional combined view includes every selected step. It groups planned upgra
 
 ## Other controls
 
-Galaxy settings starts collapsed; click its heading to edit planet count, Telescope, cash, bonuses, or reset controls. Galaxy settings and Smelter & crafter stack into one column whenever either card is collapsed; when both are open on a wide screen, they appear side by side. Best N purchases and planets appear in separate cards. Number display supports compact suffixes and scientific notation. Planet mining, ship speed, and cargo purchases can be marked independently when they are the next level on an owned planet. **Sell Galaxy** asks for confirmation and resets the current run, preserving display and bonus settings. Recorded actions show a temporary notification at the top of the page. Import / export progress under advanced Galaxy settings generates a share code that can be pasted on another device. Import asks before replacing local progress. The Refresh plan button sits beside the Combine all control.
+Galaxy settings starts collapsed; click its heading to edit planet count, Telescope, cash, bonuses, or reset controls. Smelter & crafter has one clickable heading with the owned counts. The heading expands or collapses its controls. Galaxy settings and Smelter & crafter stack into one column whenever either card is collapsed; when both are open on a wide screen, they appear side by side. Best N purchases and planets appear in separate cards. Number display supports compact suffixes and scientific notation. Planet mining, ship speed, and cargo purchases can be marked independently when they are the next level on an owned planet. **Sell Galaxy** asks for confirmation and resets the current run, preserving display and bonus settings. Recorded actions show a temporary notification at the top of the page. A separate App settings card contains number display, layout side, and one share-code box. Generate & copy makes a code; paste a code into the same box and import on another device. Import asks before replacing local progress. The Refresh plan button sits beside the Combine all control.
 
 Older saves with multiple slots on one line are split into individual lines when loaded. Later planets have placeholder art where no image is available.
